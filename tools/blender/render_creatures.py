@@ -10,6 +10,9 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bpy
 from common import *
 from creatures import CAST, CLIPS
+from creatures2 import CAST2
+
+CAST = {**CAST, **CAST2}
 
 p = argparse.ArgumentParser()
 p.add_argument("out")
@@ -41,7 +44,7 @@ for name in a.only.split(","):
         heights = []
         # Turntables are shown large, so they get more pixels.
         r = bpy.context.scene.render
-        r.resolution_x = r.resolution_y = a.res * 2 if clip == "turn" else a.res
+        r.resolution_x = r.resolution_y = a.res * 3 // 2 if clip == "turn" else a.res
         t0 = time.time()
         for i in range(n):
             if clip == "turn":
