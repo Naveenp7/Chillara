@@ -24,6 +24,8 @@ import '../add/add_overlay.dart';
 import '../add/confirm_sheet.dart';
 import '../add/more_sheet.dart';
 import '../capture/capture_page.dart';
+import '../../core/whereabouts.dart';
+import '../map/map_page.dart';
 import '../onboarding/onboarding.dart';
 import '../settings/backup_page.dart';
 import '../settings/settings_page.dart';
@@ -215,6 +217,7 @@ class ShellState extends ConsumerState<Shell> with WidgetsBindingObserver {
     _undoTimer?.cancel();
     final split = _split;
     final id = await ref.store.add(_draft.copyWith(paise: paise, categoryId: who.categoryId));
+    if (id != null) unawaited(_locate(id, _draft));
     if (!mounted || id == null) return;
     setState(() => _undo = split ? null : _Fed(id, who, paise));
     if (split) {
@@ -223,6 +226,17 @@ class ShellState extends ConsumerState<Shell> with WidgetsBindingObserver {
     } else if (!_adding) {
       _startUndo();
     }
+  }
+
+  /// Notes where a payment made just now happened, after it is saved.
+  Future<void> _locate(int id, Draft d) async {
+    final store = ref.store;
+    if (ref.read(demoProvider) || !ref.read(ledgerProvider).requireValue.flag('capturePlace')) return;
+    if (d.at != null || d.online || d.commitmentId != null || d.type != 'expense') return;
+    final f = await whereNow();
+    final t = f == null ? null : await store.tx(id);
+    if (t == null || t.placeId != null || t.deletedAt != null) return;
+    await store.setPlace(id, await store.placeAt(f!.lat, f.lng, accuracy: f.accuracy, label: d.merchant));
   }
 
   void _closed() {
@@ -334,6 +348,7 @@ class ShellState extends ConsumerState<Shell> with WidgetsBindingObserver {
             )
           : null,
     ),
+    Place.map => MapScene(size: size, clock: clock),
     _ => const SizedBox.shrink(),
   };
 

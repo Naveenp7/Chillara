@@ -54,6 +54,7 @@ flutter:
   assets:
     - assets/atlases/
     - assets/patterns/
+    - assets/geo/
     - assets/CREDITS.md
   fonts:
     - family: Baloo

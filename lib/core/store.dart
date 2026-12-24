@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:drift/drift.dart';
 
@@ -412,6 +413,18 @@ class Store {
     final t = await tx(txId);
     if (placeId != null && t?.merchantId != null) await _learnPlace(t!.merchantId!, placeId);
   });
+
+  /// A whole district, for when only that much is known. Its middle is stored
+  /// with an accuracy of 30 km, so it never becomes a hotspot.
+  Future<int> roughPlace(String name, double x, double y) async {
+    final old = await (db.select(db.places)..where((p) => p.districtCode.equals(name) & p.accuracy.equals(30000))).getSingleOrNull();
+    if (old != null) return old.id;
+    final lat = (2 * math.atan(math.exp(-y)) - math.pi / 2) * 180 / math.pi;
+    return db.into(db.places).insert(placeRow(lat, x * 180 / math.pi, accuracy: 30000).copyWith(districtCode: Value(name)));
+  }
+
+  Future<void> setOnline(int merchantId, bool on) =>
+      (db.update(db.merchants)..where((m) => m.id.equals(merchantId))).write(MerchantsCompanion(isOnline: Value(on)));
 
   Future<void> _learnPlace(int merchantId, int placeId) async {
     final m = await (db.select(db.merchants)..where((x) => x.id.equals(merchantId))).getSingle();

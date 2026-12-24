@@ -42,6 +42,7 @@ Future<Store> launch(
   Future<void> Function(Store)? before,
   Future<Object?> Function(MethodCall)? capture,
 }) async {
+  rootBundle.clear();
   driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
   t.view
     ..physicalSize = size
