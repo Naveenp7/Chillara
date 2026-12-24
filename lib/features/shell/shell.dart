@@ -25,6 +25,7 @@ import '../add/confirm_sheet.dart';
 import '../add/more_sheet.dart';
 import '../capture/capture_page.dart';
 import '../../core/whereabouts.dart';
+import '../flow/flow_page.dart';
 import '../map/map_page.dart';
 import '../onboarding/onboarding.dart';
 import '../settings/backup_page.dart';
@@ -349,6 +350,7 @@ class ShellState extends ConsumerState<Shell> with WidgetsBindingObserver {
           : null,
     ),
     Place.map => MapScene(size: size, clock: clock),
+    Place.flow => FlowScene(size: size, clock: clock),
     _ => const SizedBox.shrink(),
   };
 
@@ -365,7 +367,7 @@ class ShellState extends ConsumerState<Shell> with WidgetsBindingObserver {
     return PopScope(
       canPop: !_adding && _place == Place.world,
       onPopInvokedWithResult: (done, _) {
-        if (done) return;
+        if (done || (!_adding && _place == Place.flow && FlowScene.deep)) return;
         _adding ? _sheet.currentState?.close() : setState(() => _place = Place.world);
       },
       child: Material(

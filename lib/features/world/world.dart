@@ -243,6 +243,7 @@ class _WorldSceneState extends ConsumerState<WorldScene> {
         ..._decor(l, near: true),
         if (egg > 0) _egg(egg),
         water(true),
+        if (l.rewards.any((r) => r.placed && r.item == 'boat')) _boat(),
         if (weather == Weather.rain)
           Positioned.fill(child: IgnorePointer(child: CustomPaint(painter: RainPainter(() => widget.clock.time, widget.clock)))),
         ..._bubbles(l, mine),
@@ -345,7 +346,7 @@ class _WorldSceneState extends ConsumerState<WorldScene> {
         _ => 0,
       }
       ..pause = animated && !night ? (awake ? 0 : 1.8) : double.infinity
-      ..settle(night || mood == Mood.sleepy || !awake ? 'sleepy' : 'idle');
+      ..settle(night || mood == Mood.sleepy ? 'sleepy' : 'idle');
     final grow = switch (stage) {
       Growth.baby => .86,
       Growth.grown => 1.0,
@@ -472,10 +473,13 @@ class _WorldSceneState extends ConsumerState<WorldScene> {
             ),
           ),
         ),
-      if (near && own.contains('boat'))
-        Positioned(
+    ];
+  }
+
+  /// Floats on the front water, a little sunk in.
+  Widget _boat() => Positioned(
           left: widget.size.width * .03,
-          top: math.max(_level.target, _top + _h * .80) - _w * .20 * .30,
+          top: math.max(_level.target, _top + _h * .80) - _w * .20 * .64,
           child: IgnorePointer(
             child: ListenableBuilder(
               listenable: widget.clock,
@@ -489,9 +493,7 @@ class _WorldSceneState extends ConsumerState<WorldScene> {
               child: SpriteFrame('boat', width: _w * .20),
             ),
           ),
-        ),
-    ];
-  }
+        );
 
   Widget _egg(int count) {
     final at = _ground(const _Spot(-1.35, .25, .2));

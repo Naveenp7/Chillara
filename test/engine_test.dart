@@ -4,6 +4,7 @@ import 'package:chillara/engine/cycle.dart';
 import 'package:chillara/engine/day.dart';
 import 'package:chillara/engine/emi.dart';
 import 'package:chillara/engine/garage.dart';
+import 'package:chillara/engine/flow.dart';
 import 'package:chillara/engine/insights.dart';
 import 'package:chillara/engine/ledger.dart';
 import 'package:chillara/engine/safe.dart';
@@ -214,9 +215,16 @@ void main() {
           tx(Day.of(2026, 6, 1), income, type: 'income', paise: 37), tx(today, 1234, paise: 56), tx(today, 5000, commitment: 1), tx(today, 700, cat: Cat.savings),
           tx(today, 99, cat: null, status: 'ask'), tx(today, 34, type: 'refund', paise: 1),
         ], settings: {'payday': '1'});
-        final r = riverOf(l, c);
-        expect(r.streams.fold(0, (a, s) => a + s.paise), r.income + r.untracked);
-        expect(r.spending.fold(0, (a, s) => a + s.paise), r.streams[1].paise);
+        final r = salaryRiver(l, c);
+        // Every split, all the way down, adds up to the stream above it.
+        void check(Stream s) {
+          if (s.kids.isNotEmpty) expect(s.kids.fold(0, (a, k) => a + k.paise), s.paise, reason: s.label);
+          if (s.parts.isNotEmpty) expect(s.parts.fold(0, (a, p) => a + p.$2), s.paise, reason: s.label);
+          s.kids.forEach(check);
+        }
+
+        expect(r.source.paise, r.income + r.untracked);
+        check(r.source);
         expect(r.untracked > 0, income == 1000);
       }
     });

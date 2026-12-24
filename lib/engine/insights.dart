@@ -175,60 +175,6 @@ List<Category> likely(Ledger l, Day today, int minute, {int? merchantId}) {
   return out..sort((a, b) => score[b.id]!.compareTo(score[a.id]!));
 }
 
-// ------------------------------------------------------------------ river
-
-class Brook {
-  const Brook(this.label, this.paise, this.colour, {this.categoryId, this.kind = ''});
-
-  final String label;
-  final int paise;
-  final int colour;
-  final int? categoryId;
-  final String kind;
-}
-
-class River {
-  const River(this.income, this.untracked, this.streams, this.spending);
-
-  final int income;
-
-  /// Spending with no known income behind it. Shown, never hidden.
-  final int untracked;
-
-  /// Commitments, spending, savings, left. Always sums to income + untracked.
-  final List<Brook> streams;
-
-  /// Spending broken into categories.
-  final List<Brook> spending;
-}
-
-River riverOf(Ledger l, Cycle c) {
-  final row = l.cycleRows[c.start];
-  final income = incomeIn(l, c) + (row?.carryOverPaise ?? 0);
-  var commitments = 0, savings = 0;
-  final per = <int?, int>{};
-  for (final t in l.inCycle(c)) {
-    if (t.commitmentId != null && t.effect != 0) {
-      commitments += t.effect * t.amountPaise;
-      continue;
-    }
-    l.shares(t).forEach((k, v) => k == Cat.savings ? savings += v : per[k] = (per[k] ?? 0) + v);
-  }
-  final spending = per.values.fold(0, (a, b) => a + b);
-  final left = income - commitments - savings - spending;
-  final cats = [
-    for (final e in per.entries)
-      if (e.value != 0)
-        Brook(l.category(e.key)?.name ?? 'Mystery', e.value, l.category(e.key)?.colour ?? 0xFFB9A7E6, categoryId: e.key, kind: 'category'),
-  ]..sort((a, b) => b.paise.compareTo(a.paise));
-  return River(income, left < 0 ? -left : 0, [
-    Brook('Commitments', commitments, 0xFF2F6BE0, kind: 'commitments'),
-    Brook('Spending', spending, 0xFFFF8B22, kind: 'spending'),
-    Brook('Savings', savings, 0xFFE0A21A, kind: 'savings'),
-    Brook('Left', left < 0 ? 0 : left, 0xFF14A8A0, kind: 'left'),
-  ], cats);
-}
-
 // ----------------------------------------------------------------- charts
 
 /// Spending per hour of day.

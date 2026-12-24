@@ -460,6 +460,16 @@ class Store {
     );
   }
 
+  /// A meter only counts up, so a smaller number than before is refused.
+  Future<bool> addOdometer(int commitmentId, int km) => db.transaction(() async {
+    final old = await (db.select(db.odometer)..where((o) => o.commitmentId.equals(commitmentId))).get();
+    if (km <= 0 || old.any((o) => o.day < today && o.km > km)) return false;
+    // A second reading on one day corrects the first.
+    await (db.delete(db.odometer)..where((o) => o.commitmentId.equals(commitmentId) & o.day.equals(today))).go();
+    await db.into(db.odometer).insert(OdometerCompanion.insert(commitmentId: Value(commitmentId), day: today, km: km));
+    return true;
+  });
+
   Future<int> saveCommitment(CommitmentsCompanion c) async {
     if (c.id.present) {
       await (db.update(db.commitments)..where((x) => x.id.equals(c.id.value))).write(c);
