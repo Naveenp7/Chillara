@@ -61,6 +61,21 @@ List<TextEntry> parseEntries(String input) {
   });
   // "2 hundred" and "3 thousand".
   text = text.replaceAllMapped(RegExp(r'\b(\d{1,2}) (100|1000)\b'), (m) => '${int.parse(m[1]!) * int.parse(m[2]!)}');
+  // Each part between commas stands alone; one without an amount joins the next.
+  final parts = <String>[];
+  var open = '';
+  for (final p in text.split(RegExp(r'[,;\n]+'))) {
+    open = open.isEmpty ? p : '$open $p';
+    if (_amount.hasMatch(p)) {
+      parts.add(open);
+      open = '';
+    }
+  }
+  if (open.isNotEmpty && parts.isNotEmpty) parts.last = '${parts.last} $open';
+  return [for (final p in parts) ..._part(p)];
+}
+
+List<TextEntry> _part(String text) {
   final found = _amount.allMatches(text).toList();
   final out = <TextEntry>[];
   // Words come before their amount ("tea 20") or after it ("20 for tea").

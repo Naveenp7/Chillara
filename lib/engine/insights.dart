@@ -159,6 +159,9 @@ List<Category> likely(Ledger l, Day today, int minute, {int? merchantId}) {
     score[id] = (score[id] ?? 0) + 1000;
   } else if (categoryFromWords(merchant?.name ?? '') case final id? when score.containsKey(id)) {
     score[id] = score[id]! + 500;
+  } else if (l.intSetting('guess:$merchantId', 0) case final id when score.containsKey(id)) {
+    // Suggested by AI from the name alone. It only comes first in the list.
+    score[id] = score[id]! + 400;
   }
   for (final t in l.txs) {
     final age = today - t.day;

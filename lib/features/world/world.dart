@@ -91,7 +91,7 @@ class Body {
 }
 
 class WorldScene extends ConsumerStatefulWidget {
-  const WorldScene({super.key, required this.size, required this.clock, required this.troupe, required this.onPull, required this.onSettings, required this.onEggs, required this.onTuck, required this.onOpen, this.onGoal, this.badge});
+  const WorldScene({super.key, required this.size, required this.clock, required this.troupe, required this.onPull, required this.onSettings, required this.onEggs, required this.onTuck, required this.onAsk, required this.onOpen, this.onGoal, this.badge});
 
   final Size size;
   final StageClock clock;
@@ -100,6 +100,7 @@ class WorldScene extends ConsumerStatefulWidget {
   final VoidCallback onSettings;
   final VoidCallback onEggs;
   final VoidCallback onTuck;
+  final VoidCallback onAsk;
   final ValueChanged<Tx> onOpen;
   final VoidCallback? onGoal;
 
@@ -268,12 +269,12 @@ class _WorldSceneState extends ConsumerState<WorldScene> {
       right: 0,
       top: pad.top + 10,
       child: Stack(
-        // The button is taller than a short title.
+        // Room for both buttons, or their lower half could not be touched.
         clipBehavior: Clip.none,
         children: [
           Container(
             alignment: Alignment.topCenter,
-            constraints: const BoxConstraints(minHeight: 56),
+            constraints: const BoxConstraints(minHeight: 112),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 70),
               child: Press(
@@ -326,6 +327,7 @@ class _WorldSceneState extends ConsumerState<WorldScene> {
               ),
             ),
           ),
+          if (l.txs.isNotEmpty) Positioned(right: 14, top: 62, child: Dot(Icons.question_answer_rounded, label: 'Ask Chillu', size: 48, onTap: widget.onAsk)),
         ],
       ),
     );

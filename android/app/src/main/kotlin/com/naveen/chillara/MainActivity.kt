@@ -22,6 +22,8 @@ class MainActivity : FlutterFragmentActivity() {
     private var waiting: MethodChannel.Result? = null
     private var toSave: ByteArray? = null
     private var capture: Bridge? = null
+    private val recorder by lazy { Recorder(this) }
+    private var toRecord: MethodChannel.Result? = null
     private var native: MethodChannel? = null
 
     /** What a notification, widget, shortcut or share asked for, until Flutter reads it. */
@@ -41,6 +43,8 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun onStop() {
         capture?.visible(false)
+        // The microphone never stays open behind another app.
+        work.execute { recorder.stop() }
         super.onStop()
     }
 
@@ -66,6 +70,12 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun onRequestPermissionsResult(code: Int, permissions: Array<out String>, grants: IntArray) {
         if (capture?.onPermissions(code, grants) == true) return
+        if (code == MIC) {
+            val r = toRecord ?: return
+            toRecord = null
+            if (grants.firstOrNull() == android.content.pm.PackageManager.PERMISSION_GRANTED) background(r) { recorder.start() } else r.success(false)
+            return
+        }
         super.onRequestPermissionsResult(code, permissions, grants)
     }
 
@@ -81,6 +91,23 @@ class MainActivity : FlutterFragmentActivity() {
                 result.success(wish)
                 wish = null
             }
+            "open" -> {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(call.arguments as String)))
+                result.success(null)
+            }
+            "cleanPhoto" -> background(result) { Photos.clean(this, call.arguments as String) }
+            "forgetPhoto" -> background(result) { Photos.forget(this, call.arguments as String) }
+            "record" -> {
+                if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                    background(result) { recorder.start() }
+                } else {
+                    toRecord?.success(false)
+                    toRecord = result
+                    requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), MIC)
+                }
+            }
+            "loudness" -> background(result) { recorder.loudness() }
+            "recorded" -> background(result) { recorder.stop() }
             "pickFolder" -> ask(result, FOLDER, Intent(Intent.ACTION_OPEN_DOCUMENT_TREE))
             "pickFile" -> ask(result, OPEN, Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"))
             "saveAs" -> {
@@ -97,7 +124,8 @@ class MainActivity : FlutterFragmentActivity() {
 
     private fun background(result: MethodChannel.Result, job: () -> Any?) = work.execute {
         try {
-            val value = job()
+            // Flutter cannot carry Kotlin's Unit.
+            val value = job().takeIf { it != Unit }
             main.post { result.success(value) }
         } catch (e: Exception) {
             main.post { result.error("failed", e.javaClass.simpleName, null) }
@@ -150,5 +178,6 @@ class MainActivity : FlutterFragmentActivity() {
         const val FOLDER = 7101
         const val OPEN = 7102
         const val SAVE = 7103
+        const val MIC = 7104
     }
 }

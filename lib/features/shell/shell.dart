@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../app/ai.dart';
 import '../../app/feel.dart';
 import '../../app/state.dart';
 import '../../app/tokens.dart';
@@ -16,13 +17,15 @@ import '../../creatures/actor.dart';
 import '../../creatures/atlas.dart';
 import '../../creatures/critter.dart';
 import '../../engine/day.dart';
-import '../../engine/entry_text.dart';
 import '../../engine/insights.dart';
 import '../../engine/ledger.dart';
 import '../../engine/safe.dart';
 import '../add/add_overlay.dart';
 import '../add/confirm_sheet.dart';
 import '../add/more_sheet.dart';
+import '../ai/ask_page.dart';
+import '../ai/bill_sheet.dart';
+import '../ai/speak_sheet.dart';
 import '../capture/capture_page.dart';
 import '../../core/whereabouts.dart';
 import '../flow/flow_page.dart';
@@ -158,6 +161,7 @@ class ShellState extends ConsumerState<Shell> with WidgetsBindingObserver {
     } finally {
       _draining = false;
     }
+    await guessShops(ref);
   }
 
   bool _draining = false;
@@ -278,10 +282,7 @@ class ShellState extends ConsumerState<Shell> with WidgetsBindingObserver {
 
   /// One amount fills the pad; several ask for one confirmation.
   Future<void> takeText(String text, {required String source}) async {
-    final found = [
-      for (final e in parseEntries(text.length > 500 ? text.substring(0, 500) : text))
-        Draft(paise: e.paise, type: e.income ? 'income' : 'expense', categoryId: e.income ? null : e.categoryId, note: e.words, source: source),
-    ];
+    final found = draftsOf(text, source);
     if (found.isEmpty) return say(context, 'No amount found');
     if (found.length == 1) {
       if (!_adding) return openAdd(found.single);
@@ -293,6 +294,40 @@ class ShellState extends ConsumerState<Shell> with WidgetsBindingObserver {
       return;
     }
     await confirmAll(found, heard: text);
+  }
+
+  /// Spoken or typed payments. Always confirmed, even a single one.
+  Future<void> speak() async {
+    final r = await showPaper<Said>(context, (_) => const SpeakSheet());
+    if (r != null && mounted) await confirmAll(r.found, heard: r.heard);
+  }
+
+  /// A bill fills the pad; throwing the coins is the confirmation.
+  Future<void> scan() async {
+    final b = await scanBill(context);
+    if (b == null || !mounted) return;
+    final now = DateTime.now(), d = b.day?.date;
+    final draft = Draft(
+      paise: b.paise ?? 0,
+      merchant: b.shop,
+      categoryId: b.categoryId,
+      at: d == null || b.day == Day.from(now) ? null : DateTime(d.year, d.month, d.day, now.hour, now.minute),
+      source: 'bill',
+    );
+    if (!_adding) {
+      openAdd(draft);
+    } else {
+      setState(() {
+        _draft = draft;
+        _focus = draft.categoryId;
+        _order(ref.read(ledgerProvider).requireValue);
+      });
+    }
+    if (b.paise == null) {
+      say(context, 'No total found. Type it');
+    } else if (!b.sure) {
+      say(context, 'Please check the amount');
+    }
   }
 
   Future<void> confirmAll(List<Draft> found, {String? heard}) async {
@@ -326,6 +361,7 @@ class ShellState extends ConsumerState<Shell> with WidgetsBindingObserver {
       onSettings: () => _push(const SettingsPage()),
       onEggs: () => _push(const EggsPage()),
       onTuck: () => _push(const TuckPage()),
+      onAsk: () => _push(const AskPage()),
       onOpen: (t) => openEdit(context, t.id),
       badge: ref.watch(captureProvider).value?.paused(ref.read(ledgerProvider).requireValue, DateTime.now()) ?? false
           ? Padding(
@@ -427,6 +463,8 @@ class ShellState extends ConsumerState<Shell> with WidgetsBindingObserver {
                     focus: _focus,
                     badge: _badge,
                     tools: [
+                      AddTool(Icons.mic_rounded, 'Speak', speak),
+                      AddTool(Icons.photo_camera_rounded, 'Bill photo', scan),
                       AddTool(Icons.content_paste_rounded, 'Paste', _paste),
                       AddTool(Icons.more_horiz_rounded, 'More', _more),
                     ],

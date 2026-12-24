@@ -1,3 +1,4 @@
+import 'package:chillara/app/ai.dart';
 import 'package:chillara/app/state.dart';
 import 'package:chillara/core/db/db.dart';
 import 'package:chillara/core/store.dart';
@@ -9,6 +10,7 @@ import 'package:drift/native.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' show Client;
 
 class FakeDevice extends DeviceNotifier {
   FakeDevice(this.start);
@@ -23,6 +25,17 @@ class FakeDevice extends DeviceNotifier {
     value == null ? v.remove(key) : v[key] = value;
     state = AsyncData(DeviceFlags(v));
   }
+}
+
+class FakeKey extends KeyNotifier {
+  FakeKey(this.start);
+  final String? start;
+
+  @override
+  Future<String?> build() async => start;
+
+  @override
+  Future<void> put(String? key) async => state = AsyncData(key);
 }
 
 /// Springs and sprites run on tickers, so advance real frames.
@@ -41,6 +54,9 @@ Future<Store> launch(
   Map<String, String> flags = const {},
   Future<void> Function(Store)? before,
   Future<Object?> Function(MethodCall)? capture,
+  Future<Object?> Function(MethodCall)? native,
+  String? key,
+  Client? http,
 }) async {
   rootBundle.clear();
   driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
@@ -56,7 +72,7 @@ Future<Store> launch(
   const sensors = 'dev.fluttercommunity.plus/sensors';
   messenger.setMockMethodCallHandler(const MethodChannel('$sensors/method'), (_) async => null);
   messenger.setMockStreamHandler(const EventChannel('$sensors/accelerometer'), MockStreamHandler.inline(onListen: (_, _) {}));
-  messenger.setMockMethodCallHandler(const MethodChannel('chillara/native'), (_) async => null);
+  messenger.setMockMethodCallHandler(const MethodChannel('chillara/native'), native ?? (_) async => null);
   messenger.setMockMethodCallHandler(const MethodChannel('chillara/capture'), capture ?? (_) async => null);
   final store = Store(AppDb(NativeDatabase.memory()));
   await t.runAsync(() async {
@@ -68,6 +84,8 @@ Future<Store> launch(
       overrides: [
         deviceProvider.overrideWith(() => FakeDevice(flags)),
         storeProvider.overrideWith((ref) async => store),
+        keyProvider.overrideWith(() => FakeKey(key)),
+        if (http != null) httpProvider.overrideWithValue(http),
       ],
       child: const ChillaraApp(),
     ),

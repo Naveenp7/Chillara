@@ -25,4 +25,11 @@ void main() {
   });
 
   test('part of a word is not a match', () => expect(categoryFromWords('steam festival'), null));
+
+  test('each part between commas keeps its own words', () {
+    final r = parseEntries('pathu vada, petrol 500');
+    expect([for (final e in r) (e.paise, e.words, e.categoryId)], [(1000, 'vada', Cat.tea), (50000, 'petrol', Cat.fuel)]);
+    expect([for (final e in parseEntries('20 for tea, bus 15 and 1,200 rice')) e.paise], [2000, 1500, 120000]);
+    expect([for (final e in parseEntries('bakery, 45')) (e.paise, e.categoryId)], [(4500, Cat.tea)]);
+  });
 }

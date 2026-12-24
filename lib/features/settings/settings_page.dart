@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../app/ai.dart';
 import '../../app/feel.dart';
 import '../../app/state.dart';
 import '../../app/tokens.dart';
@@ -10,6 +11,7 @@ import '../../app/ui.dart';
 import '../../core/db/db.dart';
 import '../../core/money/money.dart';
 import '../../engine/ledger.dart';
+import '../ai/key_page.dart';
 import '../capture/capture_page.dart';
 import '../lock/lock.dart';
 import 'backup_page.dart';
@@ -62,6 +64,7 @@ class SettingsPage extends ConsumerWidget {
             children: [
               Line('Backup', value: flags.values['backupFolderName'] ?? 'Off', onTap: () => go(const BackupPage())),
               Toggle('Demo mode', on: flags.on('demo'), hint: 'Made-up data, kept apart from yours', onChanged: (v) => ref.read(deviceProvider.notifier).put('demo', v ? '1' : null)),
+              Line('Gemini AI', value: ref.watch(jobsProvider) == null ? 'Off' : 'On', onTap: () => go(const KeyPage())),
               Line('Credits', onTap: () => go(const CreditsPage())),
             ],
           ),

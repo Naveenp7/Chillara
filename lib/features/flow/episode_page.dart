@@ -1,11 +1,17 @@
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../app/ai.dart';
 import '../../app/feel.dart';
 import '../../app/motion.dart';
 import '../../app/state.dart';
 import '../../app/tokens.dart';
 import '../../app/ui.dart';
+import '../../core/ai/gemini.dart';
+import '../../core/ai/guard.dart';
 import '../../core/money/money.dart';
 import '../../creatures/actor.dart';
 import '../../creatures/creature_view.dart';
@@ -34,8 +40,32 @@ class _EpisodePageState extends ConsumerState<EpisodePage> {
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       final store = ref.store;
       await store.set('seen:${widget.e.monday}', true);
+      unawaited(_playful());
       if (widget.e.lastQuest?.done ?? false) await store.xp('quest:${widget.e.monday}', null, 20);
     });
+  }
+
+  List<String?> _lines = const [];
+
+  /// AI may add one playful line per card. The cards are complete without it.
+  Future<void> _playful() async {
+    final l = ref.read(ledgerProvider).requireValue, jobs = ref.read(jobsProvider), key = 'lines:${widget.e.monday}';
+    final cards = [for (final s in _scenes(l)) [s.over, s.big, s.under].where((x) => x.isNotEmpty).join(': ')];
+    if (l.settings[key] case final old?) {
+      final kept = (jsonDecode(old) as List).cast<String?>();
+      // Figures may have changed since, so old lines are checked again.
+      if (kept.length == cards.length && mounted) setState(() => _lines = [for (final (i, x) in kept.indexed) x != null && honest(x, cards[i], longest: 90) ? x : null]);
+      return;
+    }
+    if (jobs == null || !l.flag('aiLines', true)) return;
+    try {
+      final lines = await jobs.lines(cards);
+      if (!mounted) return;
+      await ref.store.set(key, jsonEncode(lines));
+      if (mounted) setState(() => _lines = lines);
+    } on AiTrouble {
+      // Nothing is missing without them.
+    }
   }
 
   @override
@@ -108,6 +138,7 @@ class _EpisodePageState extends ConsumerState<EpisodePage> {
                     _Card(
                       s,
                       on: i == _at,
+                      line: i < _lines.length ? _lines[i] : null,
                       extra: i < scenes.length - 1
                           ? null
                           : Column(
@@ -150,8 +181,9 @@ class _EpisodePageState extends ConsumerState<EpisodePage> {
 String weekdayOf(int d) => const ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'][d - 1];
 
 class _Card extends StatefulWidget {
-  const _Card(this.s, {required this.on, this.extra});
+  const _Card(this.s, {required this.on, this.extra, this.line});
   final _Scene s;
+  final String? line;
   final bool on;
   final Widget? extra;
 
@@ -203,6 +235,7 @@ class _CardState extends State<_Card> {
                   child: Center(child: _actor != null ? CreatureView(_actor, size: w * .72, shadow: s.who!.color, tint: s.who!.tint) : SpriteFrame(s.sprite!, width: w * .6)),
                 ),
                 Text(s.under, textAlign: TextAlign.center, style: Type.display(28)),
+                if (widget.line != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(widget.line!, textAlign: TextAlign.center, style: Type.body(17, color: Tint.inkSoft, weight: 600))),
                 if (widget.extra != null) ...[const SizedBox(height: 22), widget.extra!],
               ],
             ),
