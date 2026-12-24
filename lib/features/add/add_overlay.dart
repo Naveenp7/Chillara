@@ -2,16 +2,17 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/scheduler.dart';
-import 'package:flutter/services.dart';
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
 
+import '../../app/feel.dart';
 import '../../app/motion.dart';
 import '../../app/tokens.dart';
+import '../../app/ui.dart';
 import '../../core/money/money.dart';
 import '../../creatures/actor.dart';
 import '../../creatures/atlas.dart';
-import '../../creatures/cast.dart';
 import '../../creatures/creature_view.dart';
+import '../../creatures/critter.dart';
 import 'coin_pile.dart';
 import 'number_pad.dart';
 
@@ -20,15 +21,43 @@ import 'number_pad.dart';
 /// The expense is reported through [onFed] the moment the coins leave the
 /// hand; the animation that follows can always be tapped away.
 class AddOverlay extends StatefulWidget {
-  const AddOverlay({super.key, required this.origin, required this.onFed, required this.onClosed});
+  const AddOverlay({
+    super.key,
+    required this.origin,
+    required this.critters,
+    required this.onFed,
+    required this.onClosed,
+    this.startPaise = 0,
+    this.focus,
+    this.badge,
+    this.tools = const [],
+  });
+
+  /// Most likely first; four fit in front, a swipe shows the next four.
+  final List<Critter> critters;
+  final int startPaise;
+
+  /// Category to bring to the front, for example from a widget.
+  final int? focus;
+
+  /// Small line above the amount: merchant, date or note already chosen.
+  final String? badge;
+  final List<AddTool> tools;
 
   /// Centre of the mascot button that opened the sheet.
   final Offset origin;
-  final void Function(Cast who, int paise) onFed;
+  final void Function(Critter who, int paise) onFed;
   final VoidCallback onClosed;
 
   @override
   State<AddOverlay> createState() => AddOverlayState();
+}
+
+class AddTool {
+  const AddTool(this.icon, this.label, this.onTap);
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
 }
 
 class _Spark {
@@ -43,14 +72,17 @@ class AddOverlayState extends State<AddOverlay> with SingleTickerProviderStateMi
 
   final _open = Spring(0, stiffness: 260, damping: .82);
   final _shake = Spring(0, stiffness: 900, damping: .22);
-  late final _rise = [for (final _ in Cast.feedable) Spring(0, stiffness: 240, damping: .58)];
-  final _actors = [for (final c in Cast.feedable) Actor(c.name)];
+  final _page = Spring(0, stiffness: 260, damping: .9);
+  late List<Critter> _who = widget.critters;
+  late List<Spring> _rise = [for (final _ in _who) Spring(0, stiffness: 240, damping: .58)];
+  late List<Actor> _actors = [for (final c in _who) Actor(c.sprite)];
+  bool _paging = false;
   late final _pile = CoinPile(_landed);
   final List<_Spark> _sparks = [
     for (var i = 0; i < 9; i++) _Spark(-math.pi * (.08 + .84 * i / 8), 300 + (i * 97 % 160), i * .13),
   ];
 
-  AmountEntry _amount = const AmountEntry();
+  late AmountEntry _amount = AmountEntry.of(widget.startPaise);
   double _age = 0;
   int? _aimed, _fed;
   bool _closing = false;
@@ -62,7 +94,47 @@ class AddOverlayState extends State<AddOverlay> with SingleTickerProviderStateMi
   void initState() {
     super.initState();
     _open.target = 1;
+    _focus();
+    _pile.setCount(_amount.coins);
     _ticker.start();
+  }
+
+  int get pages => (_who.length / _Layout.perPage).ceil();
+
+  void _focus() {
+    final i = _who.indexWhere((c) => c.categoryId == widget.focus);
+    if (widget.focus != null && i >= 0) _page.jump((i ~/ _Layout.perPage).toDouble());
+  }
+
+  @override
+  void didUpdateWidget(AddOverlay old) {
+    super.didUpdateWidget(old);
+    if (_fed != null) return;
+    if (old.startPaise != widget.startPaise && widget.startPaise > 0) {
+      _amount = AmountEntry.of(widget.startPaise);
+      _pile.setCount(_amount.coins, still: calm(context));
+    }
+    final same = old.critters.length == widget.critters.length && [for (var i = 0; i < _who.length; i++) i].every((i) => _who[i] == widget.critters[i]);
+    if (!same) {
+      final gone = _actors;
+      _who = widget.critters;
+      _rise = [for (final _ in _who) Spring(0, stiffness: 240, damping: .58)];
+      _actors = [for (final c in _who) Actor(c.sprite)];
+      _aimed = null;
+      _page.jump(0);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        for (final a in gone) {
+          a.dispose();
+        }
+      });
+    }
+    if (old.focus != widget.focus) _focus();
+  }
+
+  void _turnPage(int by) {
+    if (_fed != null) return;
+    _page.target = (_page.target + by).clamp(0, pages - 1).toDouble();
+    Feel.tick();
   }
 
   @override
@@ -89,8 +161,10 @@ class AddOverlayState extends State<AddOverlay> with SingleTickerProviderStateMi
     }
     _open.tick(dt);
     _shake.tick(dt);
+    if (calm(context)) _page.jump(_page.target);
+    if (!_paging) _page.tick(dt);
     for (var i = 0; i < _rise.length; i++) {
-      _rise[i].target = _closing || _age < .10 + i * .06 ? 0 : 1;
+      _rise[i].target = _closing || _age < .10 + (i % _Layout.perPage) * .05 ? 0 : 1;
       _rise[i].tick(dt);
     }
     _pile.tick(dt);
@@ -132,7 +206,7 @@ class AddOverlayState extends State<AddOverlay> with SingleTickerProviderStateMi
     _aimed = i;
     if (i != null) {
       _actors[i].openMouth();
-      HapticFeedback.selectionClick();
+      Feel.tick();
     }
   }
 
@@ -141,10 +215,14 @@ class AddOverlayState extends State<AddOverlay> with SingleTickerProviderStateMi
     var best = -1;
     var score = double.infinity;
     final fast = velocity.distance > 350 && velocity.dy < -120;
-    for (var i = 0; i < _actors.length; i++) {
+    final first = _page.target.round() * _Layout.perPage;
+    for (var i = first; i < math.min(first + _Layout.perPage, _actors.length); i++) {
       final to = _l.mouth(i) - at;
       final double s;
-      if (fast) {
+      if (to.distance < _l.box * .36) {
+        // Already on top of the creature: direction no longer matters.
+        s = -1;
+      } else if (fast) {
         s = ((to.direction - velocity.direction + math.pi) % (2 * math.pi) - math.pi).abs();
       } else {
         s = to.distance > _l.box * .55 ? double.infinity : to.distance;
@@ -159,18 +237,36 @@ class AddOverlayState extends State<AddOverlay> with SingleTickerProviderStateMi
   }
 
   void _dragStart(DragStartDetails d) {
-    if (_fed != null || _amount.paise == 0 || !_l.grabZone.contains(_down)) return;
+    if (_fed != null) return;
+    if (_down.dy < _l.sheet.top + _Layout.labels) {
+      _paging = pages > 1;
+      return;
+    }
+    if (_amount.paise == 0 || !_l.grabZone.contains(_down)) return;
     _pile.grab(d.localPosition);
-    HapticFeedback.lightImpact();
+    Feel.light();
   }
 
   void _dragUpdate(DragUpdateDetails d) {
+    if (_paging) {
+      _page.x = (_page.x - d.delta.dx / _l.size.width).clamp(-.15, pages - .85);
+      return;
+    }
     if (!_pile.held) return;
     _pile.drag(d.localPosition);
     _aim(_targetFor(d.localPosition, Offset.zero));
   }
 
   void _dragEnd(DragEndDetails d) {
+    if (_paging) {
+      _paging = false;
+      final v = d.velocity.pixelsPerSecond.dx / _l.size.width;
+      _page.v = -v;
+      final to = v.abs() > .6 ? (v < 0 ? (_page.x + .02).ceil() : (_page.x - .02).floor()) : _page.x.round();
+      _page.target = to.clamp(0, pages - 1).toDouble();
+      Feel.tick();
+      return;
+    }
     if (!_pile.held) return;
     final v = d.velocity.pixelsPerSecond;
     final i = _targetFor(d.localPosition, v);
@@ -183,6 +279,8 @@ class AddOverlayState extends State<AddOverlay> with SingleTickerProviderStateMi
   }
 
   void _dragCancel() {
+    _paging = false;
+    _page.target = _page.x.round().clamp(0, pages - 1).toDouble();
     _aim(null);
     _pile.letGo();
   }
@@ -192,30 +290,32 @@ class AddOverlayState extends State<AddOverlay> with SingleTickerProviderStateMi
     if (_amount.paise == 0) {
       _actors[i].play('poke');
       _shake.v = 26;
-      HapticFeedback.lightImpact();
+      Feel.light();
       return;
     }
     setState(() => _fed = i);
     _aim(i);
-    widget.onFed(Cast.feedable[i], _amount.paise);
+    widget.onFed(_who[i], _amount.paise);
     if (calm(context)) {
       _pile.setCount(0);
       _actors[i].swallow();
       _finishSoon(500);
       return;
     }
-    _pile.throwTo(_l.mouth(i), velocity, fromAbove: Cast.feedable[i] == Cast.biri);
+    _pile.throwTo(_l.mouth(i), velocity, fromAbove: const {'biri', 'kavar'}.contains(_who[i].sprite));
   }
 
   void _landed(bool last) {
     final a = _actors[_fed!];
     a.bump(last ? 4 : 1.8);
     if (last) {
-      HapticFeedback.mediumImpact();
+      Feel.thud();
+      Feel.creature(_who[_fed!].sprite);
+      Feel.play('coin');
       a.swallow();
       _finishSoon(950);
     } else {
-      HapticFeedback.selectionClick();
+      Feel.tick();
     }
   }
 
@@ -226,7 +326,7 @@ class AddOverlayState extends State<AddOverlay> with SingleTickerProviderStateMi
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, c) {
-      _l = _Layout(c.biggest, MediaQuery.paddingOf(context), widget.origin);
+      _l = _Layout(c.biggest, MediaQuery.paddingOf(context), this);
       _pile.base = _l.pile;
       return GestureDetector(
         behavior: HitTestBehavior.opaque,
@@ -253,7 +353,8 @@ class AddOverlayState extends State<AddOverlay> with SingleTickerProviderStateMi
                   ),
                 ),
               ),
-              for (var i = 0; i < _actors.length; i++) _creature(i),
+              for (var i = 0; i < _actors.length; i++)
+                if ((i ~/ _Layout.perPage - _page.x).abs() < 1) _creature(i),
               _morph(sheet!),
               Positioned.fill(
                 child: IgnorePointer(
@@ -303,7 +404,7 @@ class AddOverlayState extends State<AddOverlay> with SingleTickerProviderStateMi
   }
 
   Widget _creature(int i) {
-    final who = Cast.feedable[i];
+    final who = _who[i];
     final chosen = _fed == null || _fed == i;
     final top = lerp(_l.sheet.top + 20, _l.creatureTop, _rise[i].x);
     return Positioned(
@@ -313,7 +414,7 @@ class AddOverlayState extends State<AddOverlay> with SingleTickerProviderStateMi
       height: _l.box,
       child: Semantics(
         button: true,
-        label: '${who.category}, ${who.label}',
+        label: '${who.label}, ${who.name}',
         excludeSemantics: true,
         onTap: () => _feed(i, Offset.zero),
         child: GestureDetector(
@@ -325,7 +426,7 @@ class AddOverlayState extends State<AddOverlay> with SingleTickerProviderStateMi
           child: AnimatedOpacity(
             opacity: chosen ? 1 : .45,
             duration: const Duration(milliseconds: 200),
-            child: CreatureView(_actors[i], size: _l.box, shadow: who.color),
+            child: CreatureView(_actors[i], size: _l.box, shadow: who.color, tint: who.tint),
           ),
         ),
       ),
@@ -336,19 +437,59 @@ class AddOverlayState extends State<AddOverlay> with SingleTickerProviderStateMi
     children: [
       SizedBox(
         height: _Layout.labels,
-        child: Row(
-          children: [
-            for (final c in Cast.feedable)
-              Expanded(
-                child: Center(
-                  child: Text(
-                    c.category!,
-                    textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.4),
-                    style: Type.body(15, color: Tint.inkSoft, weight: 700),
+        child: ListenableBuilder(
+          listenable: _frame,
+          builder: (context, _) => Stack(
+            clipBehavior: Clip.hardEdge,
+            children: [
+              for (var i = 0; i < _who.length; i++)
+                if ((i ~/ _Layout.perPage - _page.x).abs() < 1)
+                  Positioned(
+                    left: _l.creatureX(i) - _l.slot / 2 + 3,
+                    top: 2,
+                    width: _l.slot - 6,
+                    height: 34,
+                    child: ExcludeSemantics(
+                      child: Center(
+                        child: Text(
+                          _who[i].label,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.center,
+                          textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.15),
+                          style: Type.body(13, color: Tint.inkSoft, weight: 700).copyWith(height: 1.12),
+                        ),
+                      ),
+                    ),
+                  ),
+              if (pages > 1)
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  height: 14,
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      for (var p = 0; p < pages; p++)
+                        Container(
+                          width: 7 + 11 * (1 - clamp01((_page.x - p).abs())),
+                          height: 7,
+                          margin: const EdgeInsets.symmetric(horizontal: 3),
+                          decoration: BoxDecoration(
+                            color: Color.lerp(const Color(0x331F2A37), Tint.gold, 1 - clamp01((_page.x - p).abs())),
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                        ),
+                    ],
                   ),
                 ),
-              ),
-          ],
+              if (pages > 1) ...[
+                Positioned(left: 0, top: 0, bottom: 0, width: 30, child: _turn(-1, 'Previous creatures')),
+                Positioned(right: 0, top: 0, bottom: 0, width: 30, child: _turn(1, 'More creatures')),
+              ],
+            ],
+          ),
         ),
       ),
       SizedBox(
@@ -358,7 +499,11 @@ class AddOverlayState extends State<AddOverlay> with SingleTickerProviderStateMi
           builder: (_, child) => Transform.translate(offset: Offset(_shake.x * 9, 0), child: child),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 24),
-            child: FittedBox(
+            child: Column(
+              children: [
+                if (widget.badge != null)
+                  Text(widget.badge!, maxLines: 1, overflow: TextOverflow.ellipsis, textScaler: TextScaler.noScaling, style: Type.body(13, color: Tint.inkSoft, weight: 700)),
+                Expanded(child: FittedBox(
               fit: BoxFit.scaleDown,
               child: Text(
                 _amount.shown,
@@ -368,6 +513,8 @@ class AddOverlayState extends State<AddOverlay> with SingleTickerProviderStateMi
                   color: _amount.paise == 0 ? Tint.inkSoft.withValues(alpha: .55) : Tint.ink,
                 ),
               ),
+            )),
+              ],
             ),
           ),
         ),
@@ -375,28 +522,61 @@ class AddOverlayState extends State<AddOverlay> with SingleTickerProviderStateMi
       SizedBox(height: _l.pileRoom),
       Expanded(
         child: Padding(
-          padding: EdgeInsets.fromLTRB(20, 0, 20, 8 + MediaQuery.paddingOf(context).bottom),
-          child: NumberPad(onKey: _key, onClear: _clear),
+          padding: EdgeInsets.fromLTRB(12, 0, 12, 8 + MediaQuery.paddingOf(context).bottom),
+          child: Row(
+            children: [
+              _side([for (var i = 0; i < widget.tools.length; i += 2) widget.tools[i]]),
+              Expanded(child: NumberPad(onKey: _key, onClear: _clear)),
+              _side([for (var i = 1; i < widget.tools.length; i += 2) widget.tools[i]]),
+            ],
+          ),
         ),
       ),
     ],
   );
+
+  Widget _turn(int by, String label) {
+    final on = by < 0 ? _page.target > 0 : _page.target < pages - 1;
+    if (!on) return const SizedBox.shrink();
+    return Semantics(
+      button: true,
+      label: label,
+      onTap: () => _turnPage(by),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => _turnPage(by),
+        child: Icon(by < 0 ? Icons.chevron_left_rounded : Icons.chevron_right_rounded, color: Tint.inkSoft, size: 24),
+      ),
+    );
+  }
+
+  Widget _side(List<AddTool> tools) => SizedBox(
+    width: 56,
+    child: Column(
+      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+      children: [for (final t in tools) Dot(t.icon, label: t.label, onTap: t.onTap, size: 48)],
+    ),
+  );
 }
 
 class _Layout {
-  _Layout(this.size, EdgeInsets pad, Offset origin) {
+  _Layout(this.size, EdgeInsets pad, this.s) {
     final h = math.min(size.height * .62, 520.0 + pad.bottom);
     sheet = Rect.fromLTWH(0, size.height - h, size.width, h);
     pileRoom = (h * .24).clamp(84.0, 124.0);
     pile = Offset(size.width / 2, sheet.top + labels + amount + pileRoom - 20);
-    box = math.min(math.min(size.width / Cast.feedable.length * 1.30, (sheet.top - pad.top) * 1.16), 290);
-    final info = AtlasStore.instance.sprites[Cast.feedable.first.name];
+    box = math.min(math.min(slot * (s._who.length < 3 ? 1.1 : 1.42), (sheet.top - pad.top) * 1.16), 290);
+    final info = AtlasStore.instance.sprites[s._who.first.sprite];
     creatureTop = sheet.top - box * .045 - box * (info?.ground ?? .8);
   }
 
-  static const labels = 38.0, amount = 62.0;
+  static const labels = 52.0, amount = 64.0, perPage = 4;
 
+  final AddOverlayState s;
   final Size size;
+
+  int get _inRow => math.min(perPage, s._who.length);
+  double get slot => size.width / _inRow;
   late final Rect sheet;
   late final double pileRoom, box, creatureTop;
   late final Offset pile;
@@ -404,10 +584,10 @@ class _Layout {
   /// Coins can be picked up here; the number pad below keeps its own touches.
   Rect get grabZone => Rect.fromLTRB(0, sheet.top + labels, size.width, pile.dy + 20);
 
-  double creatureX(int i) => size.width * (i + .5) / Cast.feedable.length;
+  double creatureX(int i) => slot * (i % perPage + .5) + (i ~/ perPage - s._page.x) * size.width;
 
   Offset mouth(int i) {
-    final m = AtlasStore.instance.sprites[Cast.feedable[i].name]?.mouth ?? const Offset(.5, .5);
+    final m = AtlasStore.instance.sprites[s._who[i].sprite]?.mouth ?? const Offset(.5, .5);
     return Offset(creatureX(i) - box / 2 + m.dx * box, creatureTop + m.dy * box);
   }
 }

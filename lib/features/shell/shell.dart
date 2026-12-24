@@ -1,167 +1,341 @@
 import 'dart:async';
 
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../app/feel.dart';
+import '../../app/state.dart';
 import '../../app/tokens.dart';
+import '../../app/ui.dart';
 import '../../core/money/money.dart';
+import '../../core/store.dart';
 import '../../creatures/actor.dart';
 import '../../creatures/atlas.dart';
-import '../../creatures/cast.dart';
+import '../../creatures/critter.dart';
+import '../../engine/day.dart';
+import '../../engine/entry_text.dart';
+import '../../engine/insights.dart';
+import '../../engine/ledger.dart';
+import '../../engine/safe.dart';
 import '../add/add_overlay.dart';
-import '../stage/day_log.dart';
-import '../stage/stage.dart';
+import '../add/confirm_sheet.dart';
+import '../add/more_sheet.dart';
+import '../settings/backup_page.dart';
+import '../settings/settings_page.dart';
+import '../timeline/edit.dart';
+import '../timeline/eggs.dart';
+import '../timeline/timeline.dart';
+import '../world/stage.dart';
+import '../world/world.dart';
 import 'nav_bar.dart';
 
-class Shell extends StatefulWidget {
-  const Shell({super.key, this.log});
-
-  final DayLog? log;
+/// Waits for the data, then shows the four places.
+class Home extends ConsumerWidget {
+  const Home({super.key});
 
   @override
-  State<Shell> createState() => _ShellState();
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l = ref.watch(ledgerProvider);
+    if (l.hasValue) return const Shell();
+    return Material(
+      child: SkyBack(
+        child: l.hasError
+            ? Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(36),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text('Your data could not be opened', textAlign: TextAlign.center, style: Type.display(28)),
+                      const SizedBox(height: 10),
+                      Text('Nothing was deleted.', style: Type.body(16, color: Tint.inkSoft)),
+                      const SizedBox(height: 24),
+                      ToyButton('Try again', onTap: () => ref.invalidate(storeProvider)),
+                    ],
+                  ),
+                ),
+              )
+            : null,
+      ),
+    );
+  }
 }
 
-class _ShellState extends State<Shell> {
-  late final _log = widget.log ?? DayLog();
-  final _actors = {for (final c in Cast.values) c: Actor(c.name)};
+class _Fed {
+  const _Fed(this.id, this.who, this.paise);
+  final int id;
+  final Critter who;
+  final int paise;
+}
+
+class Shell extends ConsumerStatefulWidget {
+  const Shell({super.key});
+
+  @override
+  ConsumerState<Shell> createState() => ShellState();
+}
+
+class ShellState extends ConsumerState<Shell> with WidgetsBindingObserver {
+  final _troupe = Troupe();
   final _mascot = Actor('chillu', pause: 2.6);
   final _sheet = GlobalKey<AddOverlayState>();
   Place _place = Place.world;
   bool _adding = false;
-  Fed? _undo;
+  _Fed? _undo;
   Timer? _undoTimer;
+
+  // What the add sheet already knows besides the amount.
+  Draft _draft = const Draft(paise: 0);
+  bool _split = false;
+  int? _focus;
+  List<Critter> _critters = const [];
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    final l = ref.read(ledgerProvider).requireValue;
+    Feel.haptics = l.flag('haptics', true);
+    Feel.sound = l.flag('sound');
+    _order(l);
     final store = AtlasStore.instance;
     // The add sheet must be ready first; the rest can follow.
     unawaited(() async {
       await Future.wait([
+        store.warm('chillu', ['idle']),
         store.warm('coin', ['loop']),
-        for (final c in Cast.values) store.warm(c.name, ['idle']),
-        for (final c in Cast.feedable) store.warm(c.name, ['eat']),
+        for (final c in _critters.take(4)) store.warm(c.sprite, ['idle', 'eat']),
         store.warm('island', ['loop']),
       ]);
-      for (final c in Cast.values) {
-        await store.warm(c.name, ['poke']);
-      }
     }());
+    _daily();
+  }
+
+  Future<void> _daily() async => autoBackup(ref.read(storeProvider).requireValue, ref.read(deviceProvider.notifier), await ref.read(deviceProvider.future));
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState s) {
+    if (s == AppLifecycleState.resumed) _daily();
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _undoTimer?.cancel();
-    for (final a in _actors.values) {
-      a.dispose();
-    }
+    _troupe.dispose();
     _mascot.dispose();
     super.dispose();
   }
 
-  void _fed(Cast who, int paise) {
+  void _order(Ledger l) {
+    final now = DateTime.now();
+    final m = l.merchants.values.where((m) => m.name == _draft.merchant).firstOrNull;
+    _critters = _draft.type == 'income'
+        ? const [Critter.income]
+        : [for (final c in likely(l, Day.from(now), now.hour * 60 + now.minute, merchantId: m?.id)) Critter.of(c)];
+  }
+
+  // --------------------------------------------------------------- adding
+
+  /// Opens the pad, optionally filled in by paste, share, a widget or voice.
+  void openAdd([Draft? draft]) {
     _undoTimer?.cancel();
-    setState(() => _undo = _log.add(who, paise));
+    setState(() {
+      _draft = draft ?? const Draft(paise: 0);
+      _split = false;
+      _focus = _draft.categoryId;
+      _order(ref.read(ledgerProvider).requireValue);
+      _adding = true;
+      _undo = null;
+    });
+  }
+
+  Future<void> _fed(Critter who, int paise) async {
+    _undoTimer?.cancel();
+    final split = _split;
+    final id = await ref.store.add(_draft.copyWith(paise: paise, categoryId: who.categoryId));
+    if (!mounted || id == null) return;
+    setState(() => _undo = split ? null : _Fed(id, who, paise));
+    if (split) {
+      _sheet.currentState?.close();
+      await openEdit(context, id, split: true);
+    } else if (!_adding) {
+      _startUndo();
+    }
   }
 
   void _closed() {
     setState(() => _adding = false);
-    if (_undo case final f?) {
-      _actors[f.who]!.play('happy');
-      _undoTimer = Timer(const Duration(seconds: 6), () => setState(() => _undo = null));
-    }
+    if (_undo != null) _startUndo();
+  }
+
+  void _startUndo() {
+    final f = _undo!;
+    if (f.who.categoryId != null) _troupe.of(f.who).play('happy');
+    _undoTimer?.cancel();
+    _undoTimer = Timer(const Duration(seconds: 6), () => mounted ? setState(() => _undo = null) : null);
   }
 
   void _takeBack() {
-    HapticFeedback.lightImpact();
+    Feel.light();
     _undoTimer?.cancel();
-    _log.undo(_undo!.id);
+    ref.store.undo(_undo!.id);
     setState(() => _undo = null);
   }
 
+  Future<void> _more() async {
+    final r = await showPaper<MoreResult>(context, (_) => MoreSheet(_draft, split: _split));
+    if (r == null || !mounted) return;
+    setState(() {
+      _draft = r.draft;
+      _split = r.split;
+      _focus = r.draft.categoryId;
+      _order(ref.read(ledgerProvider).requireValue);
+    });
+  }
+
+  Future<void> _paste() async {
+    final text = (await Clipboard.getData(Clipboard.kTextPlain))?.text ?? '';
+    if (!mounted) return;
+    await takeText(text, source: 'paste');
+  }
+
+  /// One amount fills the pad; several ask for one confirmation.
+  Future<void> takeText(String text, {required String source}) async {
+    final found = [
+      for (final e in parseEntries(text.length > 500 ? text.substring(0, 500) : text))
+        Draft(paise: e.paise, type: e.income ? 'income' : 'expense', categoryId: e.income ? null : e.categoryId, note: e.words, source: source),
+    ];
+    if (found.isEmpty) return say(context, 'No amount found');
+    if (found.length == 1) {
+      if (!_adding) return openAdd(found.single);
+      setState(() {
+        _draft = found.single;
+        _focus = _draft.categoryId;
+        _order(ref.read(ledgerProvider).requireValue);
+      });
+      return;
+    }
+    await confirmAll(found, heard: text);
+  }
+
+  Future<void> confirmAll(List<Draft> found, {String? heard}) async {
+    final n = await showPaper<int>(context, (_) => ConfirmSheet(found, heard: heard));
+    if (n == null || !mounted) return;
+    _sheet.currentState?.close();
+    say(context, n == 1 ? 'One added' : '$n added');
+  }
+
+  String? get _badge {
+    final at = _draft.at;
+    final words = [
+      if (_draft.type == 'refund') 'Returned',
+      if (_draft.merchant.isNotEmpty) _draft.merchant else if (_draft.note.isNotEmpty) _draft.note,
+      if (at != null) shortDate(at),
+      if (_split) 'Split',
+    ];
+    return words.isEmpty ? null : words.join(' · ');
+  }
+
+  // -------------------------------------------------------------- building
+
+  void _push(Widget page) => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => page));
+
+  Widget _scene(BuildContext context, Place p, Size size, StageClock clock) => switch (p) {
+    Place.world => WorldScene(
+      size: size,
+      clock: clock,
+      troupe: _troupe,
+      onPull: () => openTimeline(context),
+      onSettings: () => _push(const SettingsPage()),
+      onEggs: () => _push(const EggsPage()),
+      onOpen: (t) => openEdit(context, t.id),
+    ),
+    _ => const SizedBox.shrink(),
+  };
+
   @override
   Widget build(BuildContext context) {
+    final l = ref.ledger;
+    final today = ref.watch(todayProvider);
+    final safe = safeToSpend(l, today);
+    final hour = DateTime.now().hour;
     final pad = MediaQuery.paddingOf(context);
     final bottom = pad.bottom + 14;
+    final quiet = hour >= 17 && l.spent(l.between(today, today)) == 0 && l.txs.isNotEmpty;
     return PopScope(
       canPop: !_adding && _place == Place.world,
       onPopInvokedWithResult: (done, _) {
         if (done) return;
         _adding ? _sheet.currentState?.close() : setState(() => _place = Place.world);
       },
-      child: LayoutBuilder(
-        builder: (context, box) => Stack(
-          children: [
-            // The world rests while the sheet is in front.
-            Positioned.fill(
-              child: TickerMode(
-                enabled: !_adding,
-                child: ExcludeSemantics(
-                  excluding: _adding,
-                  child: Stack(
-                    children: [
-                      Positioned.fill(child: Stage(place: _place, log: _log, actors: _actors)),
-                      if (_place == Place.world)
-                        Positioned(
-                          top: pad.top + 14,
-                          left: 0,
-                          right: 0,
-                          child: Text(
-                            'Look test. Nothing is saved.',
-                            textAlign: TextAlign.center,
-                            style: Type.body(13, color: Tint.inkSoft),
+      child: Material(
+        child: LayoutBuilder(
+          builder: (context, box) => Stack(
+            children: [
+              // The world rests while the sheet is in front.
+              Positioned.fill(
+                child: TickerMode(
+                  enabled: !_adding,
+                  child: ExcludeSemantics(
+                    excluding: _adding,
+                    child: Stack(
+                      children: [
+                        Positioned.fill(
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.translucent,
+                            onVerticalDragEnd: _place != Place.world
+                                ? null
+                                : (d) => (d.primaryVelocity ?? 0) < -500 ? openTimeline(context) : null,
+                            child: Stage(place: _place, sky: SkyMood(hour, weatherOf(l, safe, today), glow: quiet), builder: _scene),
                           ),
                         ),
-                      Positioned(
-                        left: 16,
-                        right: 16,
-                        bottom: bottom,
-                        child: NavBar(
-                          place: _place,
-                          mascot: _mascot,
-                          onPlace: (p) => setState(() => _place = p),
-                          onAdd: () {
-                            _undoTimer?.cancel();
-                            setState(() {
-                              _adding = true;
-                              _undo = null;
-                            });
-                          },
+                        Positioned(
+                          left: 16,
+                          right: 16,
+                          bottom: bottom,
+                          child: NavBar(place: _place, mascot: _mascot, onPlace: (p) => setState(() => _place = p), onAdd: openAdd),
                         ),
-                      ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: bottom + NavBar.height + 44,
+                child: Center(
+                  child: AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 260),
+                    transitionBuilder: (child, a) => ScaleTransition(
+                      scale: CurvedAnimation(parent: a, curve: Curves.easeOutBack, reverseCurve: Curves.easeIn),
+                      child: FadeTransition(opacity: a, child: child),
+                    ),
+                    child: _undo == null || _adding ? const SizedBox.shrink() : _UndoPill(key: ValueKey(_undo!.id), fed: _undo!, onUndo: _takeBack),
+                  ),
+                ),
+              ),
+              if (_adding)
+                Positioned.fill(
+                  child: AddOverlay(
+                    key: _sheet,
+                    origin: Offset(box.maxWidth / 2, box.maxHeight - bottom - NavBar.coin * .56),
+                    critters: _critters,
+                    startPaise: _draft.paise,
+                    focus: _focus,
+                    badge: _badge,
+                    tools: [
+                      AddTool(Icons.content_paste_rounded, 'Paste', _paste),
+                      AddTool(Icons.more_horiz_rounded, 'More', _more),
                     ],
+                    onFed: _fed,
+                    onClosed: _closed,
                   ),
                 ),
-              ),
-            ),
-            Positioned(
-              left: 0,
-              right: 0,
-              bottom: bottom + NavBar.height + 44,
-              child: Center(
-                child: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 260),
-                  transitionBuilder: (child, a) => ScaleTransition(
-                    scale: CurvedAnimation(parent: a, curve: Curves.easeOutBack, reverseCurve: Curves.easeIn),
-                    child: FadeTransition(opacity: a, child: child),
-                  ),
-                  child: _undo == null || _adding
-                      ? const SizedBox.shrink()
-                      : _UndoPill(key: ValueKey(_undo!.id), fed: _undo!, onUndo: _takeBack),
-                ),
-              ),
-            ),
-            if (_adding)
-              Positioned.fill(
-                child: AddOverlay(
-                  key: _sheet,
-                  origin: Offset(box.maxWidth / 2, box.maxHeight - bottom - NavBar.coin * .56),
-                  onFed: _fed,
-                  onClosed: _closed,
-                ),
-              ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -171,30 +345,30 @@ class _ShellState extends State<Shell> {
 class _UndoPill extends StatelessWidget {
   const _UndoPill({super.key, required this.fed, required this.onUndo});
 
-  final Fed fed;
+  final _Fed fed;
   final VoidCallback onUndo;
 
   @override
   Widget build(BuildContext context) => Semantics(
     button: true,
-    label: 'Undo ${Money.format(fed.paise)} ${fed.who.category}',
+    label: 'Undo ${Money.format(fed.paise)} ${fed.who.label}',
     excludeSemantics: true,
     onTap: onUndo,
     child: GestureDetector(
       onTap: onUndo,
       child: Container(
         height: 52,
-        padding: const EdgeInsets.fromLTRB(20, 0, 8, 0),
+        padding: const EdgeInsets.fromLTRB(12, 0, 8, 0),
         decoration: BoxDecoration(
           color: Tint.paper,
           borderRadius: BorderRadius.circular(26),
-          boxShadow: [
-            BoxShadow(color: fed.who.color.withValues(alpha: .30), blurRadius: 20, offset: const Offset(4, 8)),
-          ],
+          boxShadow: [BoxShadow(color: fed.who.color.withValues(alpha: .30), blurRadius: 20, offset: const Offset(4, 8))],
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
+            Face(fed.who, size: 34),
+            const SizedBox(width: 8),
             Text(Money.format(fed.paise), textScaler: TextScaler.noScaling, style: Type.display(20)),
             const SizedBox(width: 14),
             Container(

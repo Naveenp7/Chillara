@@ -93,20 +93,20 @@ Mood moodOf(int spent, int plan) {
 
 // ----------------------------------------------------------------- growth
 
-enum Stage { baby, grown, legendary }
+enum Growth { baby, grown, legendary }
 
 const grownAt = 60, legendaryAt = 400;
 
 int xpOf(Ledger l, int category) =>
     l.xp.fold(0, (s, x) => x.categoryId == category || x.categoryId == null ? s + x.points : s);
 
-Stage stageOf(int xp) => xp >= legendaryAt ? Stage.legendary : (xp >= grownAt ? Stage.grown : Stage.baby);
+Growth stageOf(int xp) => xp >= legendaryAt ? Growth.legendary : (xp >= grownAt ? Growth.grown : Growth.baby);
 
 /// How far to the next stage, 0..1.
 double stageProgress(int xp) => switch (stageOf(xp)) {
-  Stage.baby => xp / grownAt,
-  Stage.grown => (xp - grownAt) / (legendaryAt - grownAt),
-  Stage.legendary => 1,
+  Growth.baby => xp / grownAt,
+  Growth.grown => (xp - grownAt) / (legendaryAt - grownAt),
+  Growth.legendary => 1,
 };
 
 // ------------------------------------------------------------ personality
@@ -241,4 +241,13 @@ Map<int, int> byDay(Ledger l, int from, int to) {
     out[t.day] = out[t.day]! + t.effect * t.amountPaise;
   }
   return out;
+}
+
+/// Money put into savings since a goal was made.
+int savedFor(Ledger l, Goal g) {
+  var sum = 0;
+  for (final t in l.txs) {
+    if (t.day >= g.createdDay) sum += l.shares(t)[Cat.savings] ?? 0;
+  }
+  return sum;
 }

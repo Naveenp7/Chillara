@@ -65,6 +65,19 @@ class SafeToSpend {
   double get level => available <= 0 ? 0 : ((available - spent) / available).clamp(0.0, 1.0);
 }
 
+enum Weather { sunny, cloudy, rain, rainbow }
+
+/// Sunny on plan, cloudy when tight, soft rain when over, rainbow on payday.
+Weather weatherOf(Ledger l, SafeToSpend s, Day today) {
+  final paid = l.txs.any((t) => t.type == 'income' && t.day == today && l.salaryPaise > 0 && t.amountPaise * 2 >= l.salaryPaise);
+  if (paid) return Weather.rainbow;
+  if (!s.known) return Weather.sunny;
+  if (s.today < 0) return Weather.rain;
+  // An even day would be everything spendable divided by the whole cycle.
+  final pace = (s.spendable + s.spent) ~/ s.cycle.length;
+  return s.today * 2 < pace ? Weather.cloudy : Weather.sunny;
+}
+
 int incomeIn(Ledger l, Cycle c) =>
     l.inCycle(c).where((t) => t.type == 'income').fold(0, (s, t) => s + t.amountPaise);
 

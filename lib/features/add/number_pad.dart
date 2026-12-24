@@ -1,6 +1,6 @@
-import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../../app/feel.dart';
 import '../../app/motion.dart';
 import '../../app/tokens.dart';
 
@@ -55,7 +55,7 @@ class _KeyState extends State<_Key> with SingleTickerProviderStateMixin {
   }
 
   void _hit() {
-    HapticFeedback.selectionClick();
+    Feel.tick();
     widget.onKey(widget.value);
   }
 

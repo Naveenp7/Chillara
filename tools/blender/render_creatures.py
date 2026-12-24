@@ -44,7 +44,7 @@ for name in a.only.split(","):
         heights = []
         # Turntables are shown large, so they get more pixels.
         r = bpy.context.scene.render
-        r.resolution_x = r.resolution_y = a.res * 3 // 2 if clip == "turn" else a.res
+        r.resolution_x = r.resolution_y = a.res * 2 if clip == "turn" else a.res
         t0 = time.time()
         for i in range(n):
             if clip == "turn":
@@ -52,8 +52,10 @@ for name in a.only.split(","):
             else:
                 c.pose(clip, i / n)
             heights.append(round(c.height, 3))
-            if i in want:
-                render(os.path.join(folder, f"{clip}_{i:02d}.png"))
+            target = os.path.join(folder, f"{clip}_{i:02d}.png")
+            # RESUME=1 continues an interrupted run and keeps finished frames.
+            if i in want and not (os.environ.get("RESUME") and os.path.exists(target)):
+                render(target)
         meta["clips"][clip] = {"n": n, "height": heights}
         print(f"@@ {name} {clip} {time.time() - t0:.1f}s", flush=True)
     if not a.frames:

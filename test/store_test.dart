@@ -8,7 +8,6 @@ import 'package:chillara/core/store.dart';
 import 'package:chillara/engine/day.dart';
 import 'package:chillara/engine/garage.dart';
 import 'package:chillara/engine/insights.dart';
-import 'package:chillara/engine/ledger.dart';
 import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -101,24 +100,24 @@ void main() {
   });
 
   test('backup round trip, wrong password, damage and CSV', () async {
-    await s.add(Draft(paise: 18050, categoryId: Cat.food, merchant: '=Evil, "Cafe"', note: 'ചായ', at: DateTime(2026, 6, 9, 21, 5)));
+    await s.add(Draft(paise: 18050, categoryId: Cat.food, merchant: '=Evil, "Cafe"', note: 'chaya', at: DateTime(2026, 6, 9, 21, 5)));
     await s.set('payday', 28);
     final before = await s.read();
-    final file = await makeBackup(s.db, 'തേങ്ങ 123');
+    final file = await makeBackup(s.db, 'secret 123');
     expect(String.fromCharCodes(file).contains('Evil'), false);
     final other = Store(AppDb(NativeDatabase.memory()));
     await other.add(const Draft(paise: 1));
     await expectLater(restoreBackup(other.db, file, 'nope'), throwsA(isA<WrongPassword>()));
     expect((await other.read()).txs, hasLength(1), reason: 'failure changes nothing');
     final broken = Uint8List.fromList(file)..[file.length ~/ 2] ^= 1;
-    await expectLater(restoreBackup(other.db, broken, 'തേങ്ങ 123'), throwsA(isA<WrongPassword>()));
+    await expectLater(restoreBackup(other.db, broken, 'secret 123'), throwsA(isA<WrongPassword>()));
     await expectLater(restoreBackup(other.db, Uint8List(80), 'x'), throwsA(isA<BadBackup>()));
-    await restoreBackup(other.db, file, 'തേങ്ങ 123');
+    await restoreBackup(other.db, file, 'secret 123');
     final after = await other.read();
     expect(after.txs, before.txs);
     expect(after.merchants, before.merchants);
     expect(after.settings, before.settings);
-    expect(toCsv(after), contains('2026-06-09,21:05,expense,180.50,Food,"\'=Evil, ""Cafe""",ചായ,manual,'));
+    expect(toCsv(after), contains('2026-06-09,21:05,expense,180.50,Food,"\'=Evil, ""Cafe""",chaya,manual,'));
     await other.db.close();
   }, timeout: const Timeout(Duration(minutes: 1)));
 

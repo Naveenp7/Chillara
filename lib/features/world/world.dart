@@ -1,0 +1,685 @@
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../app/feel.dart';
+import '../../app/motion.dart';
+import '../../app/state.dart';
+import '../../app/tokens.dart';
+import '../../app/ui.dart';
+import '../../core/db/db.dart';
+import '../../core/db/seed.dart';
+import '../../core/money/money.dart';
+import '../../creatures/actor.dart';
+import '../../creatures/atlas.dart';
+import '../../creatures/creature_view.dart';
+import '../../creatures/critter.dart';
+import '../../engine/insights.dart';
+import '../../engine/ledger.dart';
+import '../../engine/safe.dart';
+import 'stage.dart';
+import 'water.dart';
+
+/// Keeps one actor per creature while the app lives, so nothing jumps when a
+/// screen is rebuilt.
+class Troupe {
+  final Map<int, Actor> _all = {};
+  final Map<int, Body> bodies = {};
+  final chillu = Actor('chillu', pause: 2.6);
+
+  Actor of(Critter c) {
+    final old = _all[c.categoryId];
+    if (old != null && old.sprite == c.sprite) return old;
+    return _all[c.categoryId!] = Actor(c.sprite);
+  }
+
+  Body body(int id) => bodies[id] ??= Body();
+
+  void tumble() {
+    final r = math.Random();
+    for (final b in bodies.values) {
+      b
+        ..y = -.01
+        ..vy = -420.0 - r.nextInt(380)
+        ..vx = -160.0 + r.nextInt(320);
+    }
+    for (final a in _all.values) {
+      a.play('poke');
+    }
+  }
+
+  void dispose() {
+    for (final a in _all.values) {
+      a.dispose();
+    }
+    chillu.dispose();
+  }
+}
+
+/// Where a creature is, relative to its own spot, in pixels.
+class Body {
+  double x = 0, y = 0, vx = 0, vy = 0;
+  bool held = false;
+  bool get calm => !held && y == 0 && vy == 0 && vx == 0;
+
+  void tick(double dt, Actor a, double room) {
+    if (held || calm) return;
+    vy += 2600 * dt;
+    x += vx * dt;
+    y += vy * dt;
+    x = x.clamp(-room, room);
+    if (y >= 0) {
+      y = 0;
+      if (vy > 260) {
+        a.bump(vy / 260);
+        Feel.tick();
+        vy = -vy * .34;
+        vx *= .5;
+      } else {
+        vy = vx = 0;
+      }
+    }
+  }
+}
+
+class WorldScene extends ConsumerStatefulWidget {
+  const WorldScene({super.key, required this.size, required this.clock, required this.troupe, required this.onPull, required this.onSettings, required this.onEggs, required this.onOpen, this.onGoal, this.badge});
+
+  final Size size;
+  final StageClock clock;
+  final Troupe troupe;
+  final VoidCallback onPull;
+  final VoidCallback onSettings;
+  final VoidCallback onEggs;
+  final ValueChanged<Tx> onOpen;
+  final VoidCallback? onGoal;
+
+  /// "Capture paused" and similar, shown under the number.
+  final Widget? badge;
+
+  @override
+  ConsumerState<WorldScene> createState() => _WorldSceneState();
+}
+
+class _Spot {
+  const _Spot(this.x, this.y, this.z);
+  final double x, y, z;
+}
+
+class _WorldSceneState extends ConsumerState<WorldScene> {
+  late final _tilt = Tilt(onShake: _shake);
+  final _water = WaterShaders();
+  final _level = Spring(-1, stiffness: 30, damping: .8);
+  int? _popped;
+
+  // Scene units, matching tools/blender/render_props.py (island).
+  static const _across = 7.6, _lookZ = .75, _slope = 11 * math.pi / 180;
+  static const _front = [_Spot(-.72, -1.55, -.05), _Spot(.72, -1.55, -.05), _Spot(-2.05, -1.25, -.05), _Spot(2.08, -1.25, -.05)];
+  static const _back = [_Spot(-.30, 1.0, .54), _Spot(1.0, 1.0, .54), _Spot(2.0, .85, .54)];
+
+  @override
+  void initState() {
+    super.initState();
+    _water.load().then((_) => mounted ? setState(() {}) : null);
+    widget.clock.addListener(_tick);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Muted tickers mean something covers the World: let the sensor sleep.
+    TickerMode.valuesOf(context).enabled && !calm(context) ? _tilt.start() : _tilt.stop();
+  }
+
+  void _shake() {
+    Feel.thud();
+    widget.troupe.tumble();
+  }
+
+  void _tick() {
+    final dt = widget.clock.dt;
+    _tilt.tick(dt);
+    dt == 0 ? _level.jump(_level.target) : _level.tick(dt);
+  }
+
+  @override
+  void dispose() {
+    widget.clock.removeListener(_tick);
+    _tilt.stop();
+    _water.dispose();
+    super.dispose();
+  }
+
+  late double _w, _h, _unit, _left, _top;
+
+  void _measure() {
+    final s = widget.size;
+    _w = math.min(s.width * 1.3, 760.0);
+    _h = _w * 1240 / 1440;
+    _unit = _w / _across;
+    _left = (s.width - _w) / 2;
+    _top = s.height * .53 - _h * .5;
+  }
+
+  Offset _ground(_Spot p) => Offset(
+    _left + _w / 2 + p.x * _unit * .93,
+    _top + _h / 2 - ((p.z - _lookZ) * math.cos(_slope) + p.y * math.sin(_slope)) * _unit,
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final l = ref.ledger;
+    final today = ref.watch(todayProvider);
+    final hour = DateTime.now().hour;
+    final safe = safeToSpend(l, today);
+    final cycle = safe.cycle;
+    final mine = l.between(today, today).toList();
+    final fed = <int>{for (final t in mine) for (final k in l.shares(t).keys) ?k};
+    _measure();
+
+    // Fed today first, then the ones eaten most this cycle.
+    final per = l.byCategory(l.inCycle(cycle));
+    final cats = [for (final c in l.categories) if (c.adopted) c]
+      ..sort((a, b) {
+        final f = (fed.contains(b.id) ? 1 : 0) - (fed.contains(a.id) ? 1 : 0);
+        return f != 0 ? f : (per[b.id] ?? 0).compareTo(per[a.id] ?? 0);
+      });
+    final shown = cats.take(7).toList();
+    final night = hour >= 21 || hour < 5;
+
+    final full = widget.size.height * .53 + (.34 + _lookZ) * _unit * math.cos(_slope);
+    final empty = widget.size.height * .53 + (1.55 + _lookZ) * _unit * math.cos(_slope);
+    _level.target = lerp(empty, full, safe.known ? safe.level : .75);
+    if (_level.x < 0) _level.jump(_level.target);
+
+    Widget water(bool front) => Positioned.fill(
+      child: IgnorePointer(
+        child: RepaintBoundary(
+          child: CustomPaint(
+            painter: WaterPainter(
+              shader: front ? _water.front : _water.back,
+              front: front,
+              tilt: _tilt,
+              time: () => widget.clock.time,
+              level: () => _level.x,
+              repaint: widget.clock,
+              night: night,
+            ),
+          ),
+        ),
+      ),
+    );
+
+    // Far to near.
+    final places = <(Category, _Spot, int)>[
+      for (var i = 0; i < shown.length; i++) (shown[i], i < 4 ? _front[i] : _back[i - 4], i),
+    ]..sort((a, b) => b.$2.y.compareTo(a.$2.y));
+
+    final weather = weatherOf(l, safe, today);
+    final goal = l.goals.where((g) => !g.done).firstOrNull;
+    final egg = l.asking.length;
+
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        if (goal != null) _dream(l, goal),
+        water(false),
+        Positioned(
+          left: _left,
+          top: _top,
+          child: _Bob(widget.clock, child: RepaintBoundary(child: SpriteFrame('island', width: _w))),
+        ),
+        for (final (c, spot, i) in places) _creature(l, c, spot, awake: fed.contains(c.id), animated: i < 5, night: night, spent: spentOn(l, c.id, cycle)),
+        if (egg > 0) _egg(egg),
+        water(true),
+        if (weather == Weather.rain)
+          Positioned.fill(child: IgnorePointer(child: CustomPaint(painter: RainPainter(() => widget.clock.time, widget.clock)))),
+        ..._bubbles(l, mine),
+        // Dragging up anywhere on the scene opens the list.
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: MediaQuery.paddingOf(context).bottom + 116,
+          child: Center(child: _Handle(onTap: widget.onPull, count: mine.length)),
+        ),
+        _head(safe, l),
+      ],
+    );
+  }
+
+  // ---------------------------------------------------------------- number
+
+  Widget _head(SafeToSpend s, Ledger l) {
+    final pad = MediaQuery.paddingOf(context);
+    return Positioned(
+      left: 0,
+      right: 0,
+      top: pad.top + 10,
+      child: Stack(
+        children: [
+          Center(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 70),
+              child: Press(
+                label: s.known
+                    ? '${s.estimated ? 'About ' : ''}${Money.format(s.safe)} safe today'
+                    : 'Set your salary',
+                onTap: () => s.known ? showPaper<void>(context, (_) => SafeSheet(s)) : widget.onSettings(),
+                child: Column(
+                  children: [
+                    if (s.known) ...[
+                      Text(s.restDay ? 'Rest day' : 'Safe today', style: Type.body(15, color: Tint.inkSoft, weight: 700)),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (s.estimated) Text('~', style: Type.display(40, color: Tint.inkSoft)),
+                            // Whole rupees, rounded down; the exact figure is on tap.
+                            RollingAmount(s.safe - s.safe % 100, style: Type.display(60)),
+                          ],
+                        ),
+                      ),
+                    ] else
+                      Padding(
+                        padding: const EdgeInsets.only(top: 14),
+                        child: Text('Set your salary', textAlign: TextAlign.center, style: Type.display(28)),
+                      ),
+                    ?widget.badge,
+                  ],
+                ),
+              ),
+            ),
+          ),
+          Positioned(
+            right: 12,
+            top: 0,
+            child: Press(
+              label: 'Settings',
+              onTap: widget.onSettings,
+              depth: .1,
+              child: Container(
+                width: 52,
+                height: 52,
+                decoration: const BoxDecoration(color: Tint.paper, shape: BoxShape.circle, boxShadow: softShadow),
+                alignment: const Alignment(0, .3),
+                child: const Face(Critter.income, size: 40),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // -------------------------------------------------------------- creatures
+
+  Widget _creature(Ledger l, Category c, _Spot spot, {required bool awake, required bool animated, required bool night, required int spent}) {
+    final who = Critter.of(c);
+    final actor = widget.troupe.of(who);
+    final body = widget.troupe.body(c.id);
+    final mood = c.id == Cat.savings ? Mood.happy : moodOf(spent, c.planPaise);
+    final stage = stageOf(xpOf(l, c.id));
+    actor
+      ..girth = switch (mood) {
+        Mood.sleepy => .20,
+        Mood.full => .09,
+        _ => 0,
+      }
+      ..pause = animated && !night ? (awake ? 0 : 1.8) : double.infinity
+      ..settle(night || mood == Mood.sleepy || !awake ? 'sleepy' : 'idle');
+    final grow = switch (stage) {
+      Growth.baby => .86,
+      Growth.grown => 1.0,
+      Growth.legendary => 1.1,
+    };
+    final box = 3.7 * _unit * (spot.y > 0 ? .50 : .56) * grow;
+    final g = AtlasStore.instance.sprites[who.sprite]?.ground ?? .8;
+    final at = _ground(spot);
+    final moodWord = switch (mood) {
+      Mood.playful => 'hungry and playful',
+      Mood.happy => 'happy',
+      Mood.full => 'full',
+      Mood.sleepy => 'round and sleepy',
+    };
+    void poke() {
+      Feel.creature(who.sprite);
+      Feel.play('bubble');
+      actor.play(actor.clip == 'poke' ? 'happy' : 'poke');
+    }
+
+    return Positioned(
+      key: ValueKey(c.id),
+      left: at.dx - box / 2,
+      top: at.dy - box * g,
+      width: box,
+      height: box,
+      child: ListenableBuilder(
+        listenable: widget.clock,
+        builder: (_, child) {
+          body.tick(widget.clock.dt, actor, widget.size.width * .4);
+          return Transform.translate(offset: Offset(body.x, body.y + _Bob.at(widget.clock.time)), child: child);
+        },
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            if (stage == Growth.legendary) Positioned.fill(child: CustomPaint(painter: _Halo(g))),
+            CreatureView(actor, size: box, shadow: who.color, tint: who.tint),
+            // Touch only the character, not the empty corners of its frame.
+            Positioned.fill(
+              left: box * .2,
+              right: box * .2,
+              top: box * .26,
+              bottom: box * .12,
+              child: Semantics(
+                button: true,
+                label: '${who.name}, ${who.label}, $moodWord',
+                onTap: poke,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTapDown: (_) => actor.press(),
+                  onTapUp: (_) => actor.release(),
+                  onTapCancel: actor.release,
+                  onTap: poke,
+                  onLongPressStart: (_) {
+                    Feel.thud();
+                    actor.play('poke');
+                    body.held = true;
+                  },
+                  onLongPressMoveUpdate: (d) {
+                    body
+                      ..x = (d.offsetFromOrigin.dx).clamp(-widget.size.width * .4, widget.size.width * .4)
+                      ..y = math.min(0, d.offsetFromOrigin.dy);
+                  },
+                  onLongPressEnd: (d) {
+                    body
+                      ..held = false
+                      ..vx = d.velocity.pixelsPerSecond.dx.clamp(-500, 500)
+                      ..vy = d.velocity.pixelsPerSecond.dy.clamp(-900, 600);
+                    if (body.y == 0) body.y = -.01;
+                  },
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _egg(int count) {
+    final at = _ground(const _Spot(-1.35, .25, .2));
+    const w = 74.0;
+    return Positioned(
+      left: at.dx - w / 2,
+      top: at.dy - w * .92,
+      child: ListenableBuilder(
+        listenable: widget.clock,
+        builder: (_, child) {
+          // Shakes in short bursts to be noticed.
+          final t = widget.clock.time % 3.2;
+          final shake = t < .7 ? math.sin(t * 34) * .10 * (1 - t / .7) : 0.0;
+          return Transform.translate(
+            offset: Offset(0, _Bob.at(widget.clock.time)),
+            child: Transform.rotate(angle: shake, alignment: Alignment.bottomCenter, child: child),
+          );
+        },
+        child: Press(
+          label: count == 1 ? 'One payment needs a creature' : '$count payments need a creature',
+          onTap: widget.onEggs,
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              const SpriteFrame('egg', width: w),
+              Positioned(
+                right: -4,
+                top: 2,
+                child: Container(
+                  constraints: const BoxConstraints(minWidth: 26, minHeight: 26),
+                  alignment: Alignment.center,
+                  decoration: const BoxDecoration(color: Tint.ink, shape: BoxShape.circle),
+                  child: Text('$count', textScaler: TextScaler.noScaling, style: Type.body(14, color: Tint.paper, weight: 800)),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// The thing being saved for: an island that comes closer as it fills.
+  Widget _dream(Ledger l, Goal g) {
+    final saved = savedFor(l, g);
+    final t = g.targetPaise <= 0 ? 0.0 : clamp01(saved / g.targetPaise);
+    final w = widget.size.width * lerp(.20, .34, t);
+    return Positioned(
+      left: widget.size.width * .06,
+      top: widget.size.height * .30 - w * .2,
+      child: Press(
+        label: '${g.name}, ${(t * 100).floor()} percent saved',
+        onTap: widget.onGoal ?? () => say(context, '${g.name}: ${Money.format(saved)} of ${Money.format(g.targetPaise)}'),
+        child: Opacity(
+          opacity: lerp(.55, .95, t),
+          child: Stack(
+            alignment: Alignment.bottomCenter,
+            children: [
+              SpriteFrame('island', width: w, tint: const Color(0xFFDDEBFA)),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                decoration: BoxDecoration(color: Tint.paper, borderRadius: BorderRadius.circular(10)),
+                child: Text('${(t * 100).floor()}%', style: Type.body(12, weight: 800)),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  // --------------------------------------------------------------- bubbles
+
+  List<Widget> _bubbles(Ledger l, List<Tx> mine) {
+    const spots = [Offset(.29, -2), Offset(.71, -22), Offset(.50, -62), Offset(.22, -78), Offset(.79, -92)];
+    final items = mine.where((t) => t.type != 'transfer').take(5).toList();
+    return [
+      for (var i = 0; i < items.length; i++)
+        () {
+          final t = items[i], open = _popped == t.id;
+          final spot = spots[t.id % 5];
+          final who = t.type == 'income' ? Critter.income : (l.category(t.categoryId) == null ? Critter.egg : Critter.of(l.category(t.categoryId)!));
+          final name = l.merchantName(t).isEmpty ? who.label : l.merchantName(t);
+          return Positioned(
+            key: ValueKey('b${t.id}'),
+            left: widget.size.width * spot.dx - 90,
+            top: _top + 62 + spot.dy,
+            width: 180,
+            child: ListenableBuilder(
+              listenable: widget.clock,
+              builder: (_, child) => Transform.translate(offset: Offset(0, 5 * math.sin(widget.clock.time * 1.1 + t.id * 1.7)), child: child),
+              child: Center(
+                child: Press(
+                  label: '$name, ${Money.format(t.amountPaise)}',
+                  onTap: () {
+                    if (open) return widget.onOpen(t);
+                    Feel.play('bubble');
+                    setState(() => _popped = t.id);
+                  },
+                  child: AnimatedSize(
+                    duration: const Duration(milliseconds: 220),
+                    curve: Curves.easeOutBack,
+                    child: CustomPaint(
+                      painter: _BubblePainter(who.color),
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 9, 16, 9),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              '${t.type == 'income' ? '+' : ''}${Money.format(t.amountPaise)}',
+                              maxLines: 1,
+                              textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.3),
+                              style: Type.display(17),
+                            ),
+                            if (open) Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: Type.body(13, weight: 700)),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+        }(),
+    ];
+  }
+}
+
+/// Everything on the island floats together.
+class _Bob extends StatelessWidget {
+  const _Bob(this.clock, {required this.child});
+
+  final StageClock clock;
+  final Widget child;
+
+  static double at(double time) => 4 * math.sin(time * .9);
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: clock,
+    child: child,
+    builder: (_, child) => Transform.translate(offset: Offset(0, at(clock.time)), child: child),
+  );
+}
+
+class _Handle extends StatelessWidget {
+  const _Handle({required this.onTap, required this.count});
+
+  final VoidCallback onTap;
+  final int count;
+
+  @override
+  Widget build(BuildContext context) => Press(
+    label: 'Open payments list',
+    onTap: onTap,
+    child: Container(
+      padding: const EdgeInsets.fromLTRB(16, 9, 20, 9),
+      decoration: BoxDecoration(color: Tint.paper.withValues(alpha: .92), borderRadius: BorderRadius.circular(22), boxShadow: softShadow),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.keyboard_arrow_up_rounded, color: Tint.ink),
+          const SizedBox(width: 4),
+          Text(count == 0 ? 'Payments' : '$count today', style: Type.body(14, weight: 800)),
+        ],
+      ),
+    ),
+  );
+}
+
+class _Halo extends CustomPainter {
+  _Halo(this.ground);
+
+  final double ground;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = Offset(size.width / 2, size.height * (ground - .02));
+    canvas
+      ..save()
+      ..translate(c.dx, c.dy)
+      ..scale(1, .3)
+      ..drawCircle(
+        Offset.zero,
+        size.width * .33,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 5
+          ..color = Tint.gold,
+      )
+      ..restore();
+    for (var i = 0; i < 5; i++) {
+      final a = math.pi * (1.15 + i * .175);
+      final p = Offset(size.width / 2 + math.cos(a) * size.width * .36, size.height * .55 + math.sin(a) * size.height * .36);
+      _star(canvas, p, i.isEven ? 5 : 3.4);
+    }
+  }
+
+  void _star(Canvas canvas, Offset c, double r) {
+    final p = Path()..moveTo(c.dx, c.dy - r);
+    for (var i = 1; i < 8; i++) {
+      final k = i.isOdd ? r * .36 : r, a = -math.pi / 2 + i * math.pi / 4;
+      p.lineTo(c.dx + math.cos(a) * k, c.dy + math.sin(a) * k);
+    }
+    canvas.drawPath(p..close(), Paint()..color = Tint.gold);
+  }
+
+  @override
+  bool shouldRepaint(_Halo old) => old.ground != ground;
+}
+
+class _BubblePainter extends CustomPainter {
+  _BubblePainter(this.color);
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final r = RRect.fromRectAndRadius(Offset.zero & size, Radius.circular(math.min(24, size.height / 2)));
+    canvas
+      ..drawRRect(
+        r.shift(const Offset(3, 6)),
+        Paint()
+          ..color = color.withValues(alpha: .28)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 7),
+      )
+      ..drawRRect(
+        r,
+        Paint()
+          ..shader = RadialGradient(
+            center: const Alignment(-.4, -.8),
+            radius: 1.6,
+            colors: [Tint.paper, Color.lerp(color, Tint.paper, .62)!],
+          ).createShader(Offset.zero & size),
+      )
+      ..drawOval(Rect.fromLTWH(16, 5, 18, 6), Paint()..color = const Color(0xE6FFFFFF));
+  }
+
+  @override
+  bool shouldRepaint(_BubblePainter old) => old.color != color;
+}
+
+/// How the big number was made. Every line comes from the engine.
+class SafeSheet extends StatelessWidget {
+  const SafeSheet(this.s, {super.key});
+
+  final SafeToSpend s;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget row(String a, int v, {Color color = Tint.ink, String sign = ''}) => Padding(
+      padding: const EdgeInsets.symmetric(vertical: 7),
+      child: Row(
+        children: [
+          Expanded(child: Text(a, style: Type.body(16, weight: 700))),
+          Text('$sign${Money.format(v)}', style: Type.body(17, weight: 800, color: color)),
+        ],
+      ),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(s.shortfall > 0 ? '${Money.format(s.shortfall)} short today' : '${Money.format(s.safe)} today', style: Type.display(30)),
+        const SizedBox(height: 8),
+        row(s.estimated ? 'Income (expected)' : 'Income', s.available),
+        row('Spent', s.spent, sign: s.spent > 0 ? '−' : ''),
+        row('Bills & EMI left', s.commitmentsLeft, sign: s.commitmentsLeft > 0 ? '−' : ''),
+        row('Savings', s.savingsLeft, sign: s.savingsLeft > 0 ? '−' : ''),
+        const Divider(height: 18, color: Color(0x221F2A37)),
+        row('Left for ${s.daysLeft} ${s.daysLeft == 1 ? 'day' : 'days'}', s.spendable, color: s.spendable < 0 ? Tint.laterite : Tint.backwater),
+      ],
+    );
+  }
+}

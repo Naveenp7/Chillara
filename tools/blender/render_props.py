@@ -215,20 +215,47 @@ def island():
         return x, y, max(-.75, min(.42, z))
     ball("grass", 1, r, grass, (0, 0, -.19), (3.45, 2.72, .30), seg=96, shape=slab)
     path = clay("sand", "#F6DDAE", rough=.8, coat=0)
-    ball("clearing", 1, r, path, (0, -.75, -.075), (2.45, 1.25, .035), seg=64, shape=wavy(.03, 5))
-    palm(r, (-2.15, 1.0, -.08), 2.75, .55, .92, 1)
-    palm(r, (-2.72, .55, -.08), 1.85, -.35, .72, 2)
-    palm(r, (2.55, 1.0, -.08), 2.15, -.40, .80, 5)
-    # Laterite steps on the right, leading up to a little lamp stone.
+    ball("clearing", 1, r, path, (0, -1.15, -.075), (2.75, 1.15, .035), seg=64, shape=wavy(.03, 5))
     lat, lat2 = clay("lat", "#CC5F42", rough=.8, coat=0, bump=.2), clay("lat2", "#DB7452", rough=.8, coat=0, bump=.2)
+    # A raised terrace at the back, held by laterite, reached by steps.
+    T = .52
+    def drum(x, y, z):
+        x, y, z = wavy(.02, 7)(x, y, z)
+        return x, y, max(0, min(T - .02, z + .08) - .08)
+    ball("wall", 1, r, lat, (.05, 1.10, -.08), (2.72, 1.32, 1), seg=96, shape=drum)
+    def cap(x, y, z):
+        x, y, z = wavy(.02, 7)(x, y, z)
+        return x, y, max(-.08, min(.12, z))
+    ball("cap", 1, r, grass, (.05, 1.10, T - .10), (2.80, 1.40, .5), seg=96, shape=cap)
     for i in range(3):
-        w = .62 - i * .14
-        solid("step", [(-w, 0), (w, 0), (w, .20), (-w, .20)], .9 - i * .26, r, (lat, lat2)[i % 2], .035,
-              (1.25, 1.35 + i * .12, -.08 + i * .22))
-    lathe("lamp", [(0, 0), (.17, 0), (.15, .06), (.06, .12), (.05, .30), (.15, .36), (.19, .42), (.0, .42)], r,
-          clay("brass", "#F2B233", metal=.5, rough=.3), (1.25, 1.5, .60), seg=32)
+        w = .60 - i * .05
+        solid("step", [(-w, 0), (w, 0), (w, .19), (-w, .19)], .95 - i * .25, r, (lat2, lat)[i % 2], .035,
+              (.15, -.22 + i * .16, -.08 + i * .18))
+    palm(r, (-2.95, .75, -.08), 2.55, .45, .86, 1)
+    palm(r, (2.45, 1.55, T - .05), 2.05, -.45, .84, 2)
+    palm(r, (3.02, .35, -.08), 1.6, -.25, .62, 5)
+    # The tea stall: counter, striped roof, kettle and two glasses.
+    st = empty("stall", r, (-1.62, 1.25, T))
+    wood, wood2 = clay("wood", "#C98A54", rough=.6), clay("wood2", "#A96C3E", rough=.6)
+    for x in (-.62, .62):
+        for y in (-.32, .38):
+            tube("post", [(x, y, 0), (x, y, .7), (x, y, 1.42)], [.045] * 3, st, wood2)
+    solid("counter", [(-.70, 0), (.70, 0), (.70, .56), (-.70, .56)], .34, st, wood, .04, (0, -.36, 0))
+    solid("top", [(-.78, 0), (.78, 0), (.78, .08), (-.78, .08)], .46, st, wood2, .03, (0, -.36, .56))
+    red, cream = clay("red", "#E8574A", rough=.5), clay("cream", "#FFF1D6", rough=.5)
+    for i in range(6):
+        x = -.80 + i * .32
+        solid("roof", [(x - .16, 0), (x + .16, 0), (x + .16, .09), (x - .16, .09)], 1.15, st, (red, cream)[i % 2], .03, (0, .02, 1.42 - .0))
+        ball("scallop", .16, st, (red, cream)[i % 2], (x, -.56, 1.44), (1, .35, .85), seg=20)
+    lathe("kettle", [(0, 0), (.13, 0), (.17, .08), (.15, .19), (.07, .25), (.04, .29), (0, .30)], st, clay("brass", "#F2B233", metal=.5, rough=.3), (-.32, -.42, .64), seg=32)
+    glass = clay("chai", "#C9742F", rough=.2, coat=.8)
+    for x in (.12, .36):
+        lathe("glass", [(0, 0), (.055, 0), (.07, .15), (0, .15)], st, glass, (x, -.44, .64), seg=24)
+    # A brass lamp by the steps.
+    lathe("lamp", [(0, 0), (.17, 0), (.15, .06), (.08, .12), (.07, .30), (.15, .36), (.19, .42), (.0, .42)], r,
+          clay("brass", "#F2B233", metal=.5, rough=.3), (1.15, -.45, -.06), seg=32)
     flame = clay("fl", "#FFC445", emit=1.4, bump=0)
-    lathe("fl", [(0, 0), (.05, .05), (.04, .11), (0, .2)], r, flame, (1.25, 1.5, 1.02), seg=24)
+    lathe("fl", [(0, 0), (.05, .05), (.04, .11), (0, .2)], r, flame, (1.15, -.45, .36), seg=24)
     # Pebbles, tufts and hibiscus.
     peb = clay("peb", "#E9D9C6", rough=.7)
     tuft = clay("tuft", "#5FB74C", rough=.6)
@@ -242,7 +269,7 @@ def island():
                 tube("bl", [(x + k * .05, y, -.1), (x + k * .09, y, .06), (x + k * .17, y, .2 - abs(k) * .05)],
                      [.045, .035, .008], r, tuft)
     pet, mid = clay("pet", "#FF5E7D"), clay("mid", "#FFD34D")
-    for x, y in ((-1.35, 1.75), (2.95, .15), (-3.0, -.35), (.35, 1.95), (2.35, -1.55)):
+    for x, y in ((2.95, -.35), (-3.0, -.55), (2.55, -1.65), (-2.6, -1.75)):
         tube("st", [(x, y, -.1), (x, y, .05), (x, y, .2)], [.022] * 3, r, tuft)
         for k in range(5):
             a = TAU * k / 5

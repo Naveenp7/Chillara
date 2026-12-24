@@ -35,9 +35,29 @@ def pack(job):
 
 jobs = []
 for d in sorted(os.listdir(src)):
+    # A character without its meta file is still being rendered.
+    if glob.glob(os.path.join(src, d, "idle_*.png")) and not glob.glob(os.path.join(src, d, "meta_*.json")):
+        print("skipping unfinished", d)
+        continue
     if os.path.isdir(os.path.join(src, d)):
         jobs += [(d, c) for c in sorted({os.path.basename(f).rsplit("_", 1)[0] for f in glob.glob(os.path.join(src, d, "*.png"))})]
 index, total, mem = {}, 0, 0
+
+
+def face(name):
+    """One small still per character, for lists, pickers and widgets."""
+    f = os.path.join(src, name, "idle_00.png")
+    if not os.path.exists(f):
+        return None
+    im = Image.open(f).convert("RGBA")
+    b = im.getchannel("A").point(lambda a: 255 if a > 4 else 0).getbbox()
+    side = max(b[2] - b[0], b[3] - b[1])
+    cx, bottom = (b[0] + b[2]) // 2, b[3]
+    box = Image.new("RGBA", (side, side))
+    box.paste(im.crop((cx - side // 2, bottom - side, cx - side // 2 + side, bottom)), (0, 0))
+    box = box.resize((176, 176), Image.LANCZOS)
+    box.save(os.path.join(out, f"{name}_face.webp"), quality=92, method=6, alpha_quality=95)
+    return dict(n=1, cols=1, cell=[176, 176], rect=[0, 0, 1, 1])
 with ThreadPoolExecutor(6) as ex:
     for name, clip, aspect, info, size, dim in ex.map(pack, jobs):
         s = index.setdefault(name, {"aspect": round(aspect, 5), "clips": {}})
@@ -50,5 +70,8 @@ with ThreadPoolExecutor(6) as ex:
         total += size
         mem += dim[0] * dim[1] * 4
         print(f"{name}_{clip}: {dim[0]}x{dim[1]} {size // 1024} KB")
+for name in index:
+    if (c := face(name)):
+        index[name]["clips"]["face"] = c
 json.dump(index, open(os.path.join(out, "atlases.json"), "w"), separators=(",", ":"))
 print(f"total {total / 1e6:.1f} MB on disk, {mem / 1e6:.0f} MB if everything were decoded")

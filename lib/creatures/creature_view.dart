@@ -10,9 +10,12 @@ import 'atlas.dart';
 
 /// Draws an [Actor] in a square box of [size].
 class CreatureView extends StatefulWidget {
-  const CreatureView(this.actor, {super.key, required this.size, required this.shadow});
+  const CreatureView(this.actor, {super.key, required this.size, required this.shadow, this.tint});
 
   final Actor actor;
+
+  /// Colours the white spare bodies.
+  final Color? tint;
   final double size;
 
   /// Contact shadow, tinted by the character's own colour.
@@ -51,24 +54,25 @@ class _CreatureViewState extends State<CreatureView> with SingleTickerProviderSt
     return RepaintBoundary(
       child: CustomPaint(
         size: Size.square(widget.size),
-        painter: _CreaturePainter(widget.actor, widget.shadow),
+        painter: _CreaturePainter(widget.actor, widget.shadow, widget.tint),
       ),
     );
   }
 }
 
 class _CreaturePainter extends CustomPainter {
-  _CreaturePainter(this.actor, this.shadow)
+  _CreaturePainter(this.actor, this.shadow, this.tint)
     : super(repaint: Listenable.merge([actor, AtlasStore.instance]));
 
   final Actor actor;
   final Color shadow;
+  final Color? tint;
 
   @override
   void paint(Canvas canvas, Size size) {
     final info = actor.info;
     if (info == null) return;
-    final clip = info.clips[actor.clip]!;
+    final clip = actor.clipInfo(actor.clip)!;
     final ground = info.ground * size.height;
     final lift = actor.frame < clip.height.length ? clip.height[actor.frame] : 0.0;
     paintContact(
@@ -83,19 +87,20 @@ class _CreaturePainter extends CustomPainter {
     canvas
       ..save()
       ..translate(size.width / 2, ground)
-      ..scale(1 + s * .6, 1 - s)
+      ..scale((1 + s * .6) * (1 + actor.girth), (1 - s) * (1 - actor.girth * .2))
       ..translate(-size.width / 2, -ground);
-    final last = actor.lastClip == null ? null : info.clips[actor.lastClip];
+    final last = actor.clipInfo(actor.lastClip);
     final ready = AtlasStore.instance.image(clip) != null;
     if (last != null && (actor.blend < 1 || !ready)) {
-      paintFrame(canvas, size, last, actor.lastFrame, 1);
+      paintFrame(canvas, size, last, actor.lastFrame, 1, tint: tint);
     }
-    paintFrame(canvas, size, clip, actor.frame, last == null ? 1 : actor.blend);
+    paintFrame(canvas, size, clip, actor.frame, last == null ? 1 : actor.blend, tint: tint);
+    if (actor.blend >= 1 && actor.between > .02) paintFrame(canvas, size, clip, (actor.frame + 1) % clip.count, actor.between, tint: tint);
     canvas.restore();
   }
 
   @override
-  bool shouldRepaint(_CreaturePainter old) => old.actor != actor || old.shadow != shadow;
+  bool shouldRepaint(_CreaturePainter old) => old.actor != actor || old.shadow != shadow || old.tint != tint;
 }
 
 void paintContact(Canvas canvas, Offset at, double halfWidth, Color color, double strength) {
@@ -119,7 +124,7 @@ void paintContact(Canvas canvas, Offset at, double halfWidth, Color color, doubl
   canvas.restore();
 }
 
-void paintFrame(Canvas canvas, Size size, ClipInfo clip, int frame, double opacity) {
+void paintFrame(Canvas canvas, Size size, ClipInfo clip, int frame, double opacity, {Color? tint}) {
   final image = AtlasStore.instance.image(clip);
   if (image == null || opacity <= 0) return;
   final r = clip.rect;
@@ -129,13 +134,16 @@ void paintFrame(Canvas canvas, Size size, ClipInfo clip, int frame, double opaci
     Rect.fromLTWH(r.left * size.width, r.top * size.height, r.width * size.width, r.height * size.height),
     Paint()
       ..filterQuality = FilterQuality.medium
-      ..color = Color.fromRGBO(0, 0, 0, opacity),
+      ..color = Color.fromRGBO(0, 0, 0, opacity)
+      ..colorFilter = tint == null ? null : ColorFilter.mode(tint, BlendMode.modulate),
   );
 }
 
 /// A single frame of a non-character sprite: icons, clouds, the island.
 class SpriteFrame extends StatelessWidget {
-  const SpriteFrame(this.sprite, {super.key, this.clip = 'loop', this.frame = 0, required this.width});
+  const SpriteFrame(this.sprite, {super.key, this.clip = 'loop', this.frame = 0, required this.width, this.tint});
+
+  final Color? tint;
 
   final String sprite;
   final String clip;
@@ -147,24 +155,26 @@ class SpriteFrame extends StatelessWidget {
     listenable: AtlasStore.instance,
     builder: (_, _) {
       final info = AtlasStore.instance.sprites[sprite];
-      if (info == null) return SizedBox(width: width);
+      final c = info?.clips[clip];
+      if (info == null || c == null) return SizedBox(width: width);
       return CustomPaint(
         size: Size(width, width / info.aspect),
-        painter: _FramePainter(info.clips[clip]!, frame),
+        painter: _FramePainter(c, frame, tint),
       );
     },
   );
 }
 
 class _FramePainter extends CustomPainter {
-  _FramePainter(this.clip, this.frame) : super(repaint: AtlasStore.instance);
+  _FramePainter(this.clip, this.frame, this.tint) : super(repaint: AtlasStore.instance);
 
   final ClipInfo clip;
   final int frame;
+  final Color? tint;
 
   @override
-  void paint(Canvas canvas, Size size) => paintFrame(canvas, size, clip, frame, 1);
+  void paint(Canvas canvas, Size size) => paintFrame(canvas, size, clip, frame, 1, tint: tint);
 
   @override
-  bool shouldRepaint(_FramePainter old) => old.frame != frame || old.clip != clip;
+  bool shouldRepaint(_FramePainter old) => old.frame != frame || old.clip != clip || old.tint != tint;
 }

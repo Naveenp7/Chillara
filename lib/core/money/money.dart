@@ -25,6 +25,10 @@ abstract final class Money {
 class AmountEntry {
   const AmountEntry([this.raw = '']);
 
+  factory AmountEntry.of(int paise) => paise <= 0
+      ? const AmountEntry()
+      : AmountEntry(paise % 100 == 0 ? '${paise ~/ 100}' : '${paise ~/ 100}.${(paise % 100).toString().padLeft(2, '0')}');
+
   final String raw;
 
   static const maxRupeeDigits = 7;

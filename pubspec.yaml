@@ -30,7 +30,6 @@ dependencies:
   speech_to_text: ^7.5.0
   sqlite3: ^3.9.4
   timezone: ^0.11.2
-  workmanager: ^0.10.11
 
 dev_dependencies:
   flutter_test:
@@ -50,6 +49,8 @@ flutter:
   uses-material-design: true
   shaders:
     - assets/shaders/nav_liquid.frag
+    - assets/shaders/water.frag
+    - assets/shaders/mist.frag
   assets:
     - assets/atlases/
   fonts:

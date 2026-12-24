@@ -2,9 +2,9 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/scheduler.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../../app/feel.dart';
 import '../../app/motion.dart';
 import '../../app/tokens.dart';
 import '../../creatures/actor.dart';
@@ -182,7 +182,7 @@ class _NavBarState extends State<NavBar> with SingleTickerProviderStateMixin {
         onTapCancel: () => _press[i].target = 0,
         onTapUp: (_) => _press[i].target = 0,
         onTap: () {
-          HapticFeedback.selectionClick();
+          Feel.tick();
           _clock[i] = calm(context) ? 1 : 0;
           widget.onPlace(p);
         },
@@ -306,7 +306,7 @@ class _MascotButton extends StatelessWidget {
     child: GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTapDown: (_) {
-        HapticFeedback.lightImpact();
+        Feel.light();
         actor.press();
       },
       onTapCancel: actor.release,

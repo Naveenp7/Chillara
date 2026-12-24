@@ -27,7 +27,7 @@ def reset(res=384, ortho=FRAME, look=(0, 0, FRAME_Z), elev=11):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     s = bpy.context.scene
     s.render.engine = "BLENDER_EEVEE_NEXT"
-    s.eevee.taa_render_samples = 24
+    s.eevee.taa_render_samples = 40
     s.eevee.use_raytracing = False
     s.eevee.use_shadows = True
     s.eevee.use_fast_gi = True
