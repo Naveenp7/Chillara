@@ -10,7 +10,7 @@ object Capture {
     private val work = Executors.newSingleThreadExecutor()
     @Volatile private var parser: Parser? = null
 
-    /** Set while the app is open, so new payments show at once. */
+    /** Set while the app is on screen, so new payments show at once. */
     @Volatile var onArrived: (() -> Unit)? = null
 
     fun parser(c: Context): Parser = parser ?: Parser(

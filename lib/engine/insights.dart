@@ -2,6 +2,7 @@ import '../core/db/db.dart';
 import '../core/db/seed.dart';
 import 'cycle.dart';
 import 'day.dart';
+import 'entry_text.dart';
 import 'ledger.dart';
 import 'safe.dart';
 
@@ -154,7 +155,11 @@ String? personality(Ledger l, int category) {
 List<Category> likely(Ledger l, Day today, int minute, {int? merchantId}) {
   final score = <int, double>{for (final c in l.categories) if (c.adopted) c.id: -c.sort / 1000};
   final merchant = l.merchants[merchantId];
-  if (merchant?.defaultCategoryId case final id?) score[id] = (score[id] ?? 0) + 1000;
+  if (merchant?.defaultCategoryId case final id?) {
+    score[id] = (score[id] ?? 0) + 1000;
+  } else if (categoryFromWords(merchant?.name ?? '') case final id? when score.containsKey(id)) {
+    score[id] = score[id]! + 500;
+  }
   for (final t in l.txs) {
     final age = today - t.day;
     if (age > 60) break;

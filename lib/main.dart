@@ -6,12 +6,14 @@ import 'package:go_router/go_router.dart';
 import 'app/brand.dart';
 import 'app/ui.dart';
 import 'core/frame_log.dart';
+import 'creatures/atlas.dart';
 import 'features/lock/lock.dart';
 import 'features/shell/shell.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
   logFrames();
+  AtlasStore.instance.init();
   SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   runApp(const ProviderScope(child: ChillaraApp()));

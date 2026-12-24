@@ -67,3 +67,13 @@ int suggestEmi(int principal, int rateBp, int months) {
 }
 
 int _ceilRupee(int p) => (p + 99) ~/ 100 * 100;
+
+/// What is still owed when only the EMI, rate and months left are known.
+/// An estimate until it is corrected from the lender's statement.
+int balanceFrom(int emi, int rateBp, int months) {
+  var left = 0;
+  for (var i = 0; i < months; i++) {
+    left = (left + emi) * 120000 ~/ (120000 + rateBp);
+  }
+  return left;
+}

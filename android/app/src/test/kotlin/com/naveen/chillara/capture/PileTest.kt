@@ -67,6 +67,13 @@ class PileTest {
         assertEquals(listOf("Food", "Groceries"), h.guesses("New Place", 0).map { it.name })
     }
 
+    @Test fun aNewShopIsGuessedByItsWords() {
+        val h = Hints(JSONObject("""{"categories":[{"id":3,"name":"Tea","creature":"Chaya","sprite":"chaya"},{"id":1,"name":"Fuel","creature":"T","sprite":"t"}],
+            "words":[{"id":3,"words":"tea|chaya"},{"id":1,"words":"petrol|steam"}],"byHour":[[1,3]]}"""))
+        assertEquals(listOf("Tea", "Fuel"), h.guesses("RAJU TEA STALL", 0).map { it.name })
+        assertNull(h.wordGuess("Steamship Co"))
+    }
+
     @Test fun rupeesUseIndianGroups() {
         assertEquals("₹180", Ask.rupees(18000))
         assertEquals("₹1,00,000.50", Ask.rupees(10000050))

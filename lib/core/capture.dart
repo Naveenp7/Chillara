@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/services.dart';
 
 import '../engine/day.dart';
+import '../engine/entry_text.dart';
 import '../engine/insights.dart';
 import '../engine/ledger.dart';
 
@@ -103,6 +104,9 @@ String captureHints(Ledger l, Day today) => jsonEncode({
   'categories': [
     for (final c in l.categories)
       if (c.adopted) {'id': c.id, 'name': c.name, 'creature': c.creatureName, 'sprite': c.creatureId},
+  ],
+  'words': [
+    for (final e in categoryWords.entries) {'id': e.key, 'words': e.value},
   ],
   'byHour': [
     for (var h = 0; h < 24; h++) [for (final c in likely(l, today, h * 60 + 30).take(3)) c.id],

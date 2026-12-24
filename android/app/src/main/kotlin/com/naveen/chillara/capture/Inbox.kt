@@ -105,6 +105,13 @@ class Hints(private val o: JSONObject) {
     /** Set only after two confirmations; anything less must be asked. */
     fun sure(payee: String): Int? = shop(payee)?.takeIf { it.confirmations >= 2 }?.category
 
+    private val words = o.optJSONArray("words")?.let { a ->
+        (0 until a.length()).map(a::getJSONObject).map { it.getInt("id") to Regex("\\b(" + it.getString("words") + ")\\b") }
+    }.orEmpty()
+
+    /** "Raju Tea Stall" says tea. Only ever a suggestion on a button. */
+    fun wordGuess(payee: String): Int? = words.mapNotNull { (id, r) -> r.find(Parser.fold(payee))?.let { id to it.value.length } }.maxByOrNull { it.second }?.first
+
     fun guesses(payee: String, hour: Int): List<Category> =
-        (listOfNotNull(shop(payee)?.category) + likely(hour)).distinct().mapNotNull { id -> categories.firstOrNull { it.id == id } }.take(2)
+        (listOfNotNull(shop(payee)?.category ?: wordGuess(payee)) + likely(hour)).distinct().mapNotNull { id -> categories.firstOrNull { it.id == id } }.take(2)
 }

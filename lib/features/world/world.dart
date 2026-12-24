@@ -36,6 +36,13 @@ class Troupe {
 
   Body body(int id) => bodies[id] ??= Body();
 
+  /// Resting neighbours look up when someone is poked.
+  void cheer(Critter from) {
+    for (final e in _all.entries) {
+      if (e.key != from.categoryId && e.value.clip == 'idle') e.value.play('happy');
+    }
+  }
+
   void tumble() {
     final r = math.Random();
     for (final b in bodies.values) {
@@ -84,7 +91,7 @@ class Body {
 }
 
 class WorldScene extends ConsumerStatefulWidget {
-  const WorldScene({super.key, required this.size, required this.clock, required this.troupe, required this.onPull, required this.onSettings, required this.onEggs, required this.onOpen, this.onGoal, this.badge});
+  const WorldScene({super.key, required this.size, required this.clock, required this.troupe, required this.onPull, required this.onSettings, required this.onEggs, required this.onTuck, required this.onOpen, this.onGoal, this.badge});
 
   final Size size;
   final StageClock clock;
@@ -92,6 +99,7 @@ class WorldScene extends ConsumerStatefulWidget {
   final VoidCallback onPull;
   final VoidCallback onSettings;
   final VoidCallback onEggs;
+  final VoidCallback onTuck;
   final ValueChanged<Tx> onOpen;
   final VoidCallback? onGoal;
 
@@ -230,7 +238,9 @@ class _WorldSceneState extends ConsumerState<WorldScene> {
           top: _top,
           child: _Bob(widget.clock, child: RepaintBoundary(child: SpriteFrame('island', width: _w))),
         ),
-        for (final (c, spot, i) in places) _creature(l, c, spot, awake: fed.contains(c.id), animated: i < 5, night: night, spent: spentOn(l, c.id, cycle)),
+        ..._decor(l, near: false),
+        for (final (c, spot, i) in places) _creature(l, c, spot, awake: fed.contains(c.id) || (i == 0 && hour >= 5 && hour < 11), animated: i < 5, night: night, spent: spentOn(l, c.id, cycle)),
+        ..._decor(l, near: true),
         if (egg > 0) _egg(egg),
         water(true),
         if (weather == Weather.rain)
@@ -296,6 +306,9 @@ class _WorldSceneState extends ConsumerState<WorldScene> {
               ),
             ),
           ),
+          // From early evening until today has been looked at.
+          if (DateTime.now().hour >= 18 && l.txs.isNotEmpty && !l.reviews.contains(ref.watch(todayProvider)))
+            Positioned(left: 12, top: 0, child: Dot(Icons.nightlight_round, label: 'Tuck in', size: 56, ink: const Color(0xFF7C5CC4), onTap: widget.onTuck)),
           Positioned(
             right: 12,
             top: 0,
@@ -351,6 +364,10 @@ class _WorldSceneState extends ConsumerState<WorldScene> {
       Feel.creature(who.sprite);
       Feel.play('bubble');
       actor.play(actor.clip == 'poke' ? 'happy' : 'poke');
+      // The neighbours turn to see what happened.
+      Future<void>.delayed(const Duration(milliseconds: 260), () {
+        if (mounted) widget.troupe.cheer(who);
+      });
     }
 
     return Positioned(
@@ -410,6 +427,70 @@ class _WorldSceneState extends ConsumerState<WorldScene> {
         ),
       ),
     );
+  }
+
+  // Found things: name, place on the island, size against the island.
+  static const _things = [
+    ('umbrella', _Spot(2.95, .15, -.05), .20),
+    ('bench', _Spot(-1.05, 1.25, .54), .13),
+    ('lantern', _Spot(1.55, 1.25, .54), .15),
+    ('pinwheel', _Spot(-2.55, .05, -.05), .11),
+    ('pot', _Spot(-1.40, -2.2, -.05), .062),
+    ('mushroom', _Spot(1.40, -2.2, -.05), .066),
+    ('football', _Spot(0, -2.2, -.05), .046),
+  ];
+
+  List<Widget> _decor(Ledger l, {required bool near}) {
+    final own = {for (final r in l.rewards) if (r.placed) r.item};
+    if (own.isEmpty) return const [];
+    final sprites = AtlasStore.instance.sprites;
+    return [
+      for (final (name, spot, k) in _things)
+        if (own.contains(name) && (spot.y < -1.6) == near)
+          () {
+            final at = _ground(spot), w = _w * k / (sprites[name]?.clips['loop']?.rect.width ?? .8);
+            final foot = sprites[name]?.clips['loop']?.rect.bottom ?? .9;
+            return Positioned(
+              key: ValueKey(name),
+              left: at.dx - w / 2,
+              top: at.dy - w * foot,
+              child: IgnorePointer(child: _Bob(widget.clock, child: SpriteFrame(name, width: w))),
+            );
+          }(),
+      if (!near && own.contains('kite'))
+        Positioned(
+          right: widget.size.width * .04,
+          top: _top - 20,
+          child: IgnorePointer(
+            child: ListenableBuilder(
+              listenable: widget.clock,
+              builder: (_, child) {
+                final t = widget.clock.time;
+                return Transform.translate(offset: Offset(9 * math.sin(t * .7), 7 * math.sin(t * 1.1)), child: Transform.rotate(angle: .10 * math.sin(t * .9), child: child));
+              },
+              child: SpriteFrame('kite', width: _w * .19),
+            ),
+          ),
+        ),
+      if (near && own.contains('boat'))
+        Positioned(
+          left: widget.size.width * .03,
+          top: math.max(_level.target, _top + _h * .80) - _w * .20 * .30,
+          child: IgnorePointer(
+            child: ListenableBuilder(
+              listenable: widget.clock,
+              builder: (_, child) {
+                final t = widget.clock.time;
+                return Transform.translate(
+                  offset: Offset(16 * math.sin(t * .22), 3 * math.sin(t * 1.2)),
+                  child: Transform.rotate(angle: .05 * math.sin(t * .95), child: child),
+                );
+              },
+              child: SpriteFrame('boat', width: _w * .20),
+            ),
+          ),
+        ),
+    ];
   }
 
   Widget _egg(int count) {

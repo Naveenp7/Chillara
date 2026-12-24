@@ -17,4 +17,5 @@ fi
 for c in chaya thenga chakram autto kavar minnu loopy thulasi popo aana nidhi mystery; do job $C $c; done
 for c in blob star cube drop; do job $C $c --clips idle,eat; done
 job $P island
+job tools/blender/render_extras.py scooter,car,item,kite,lantern,pot,boat,umbrella,football,pinwheel,mushroom,bench,xstar,xtree,pookalam,kani,crescent,cake,hat_party,hat_straw,hat_crown,hat_beanie,hat_bow
 python tools/pack_atlases.py "$OUT"

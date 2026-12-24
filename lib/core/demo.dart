@@ -7,6 +7,7 @@ import 'db/db.dart';
 import 'db/seed.dart';
 import 'geo_ids.dart';
 import 'store.dart';
+import 'treats.dart';
 
 /// 90 days of made-up life in its own database file. Never mixed with real data.
 Future<void> fillDemo(Store s) async {
@@ -77,6 +78,9 @@ Future<void> fillDemo(Store s) async {
     }
     for (var i = 1; i < 12; i++) {
       if (i != 4) await db.into(db.reviews).insert(ReviewsCompanion.insert(day: Value(today.plus(-i))));
+    }
+    for (var i = 0; i < 9; i++) {
+      await s.giveTreat('egg');
     }
     for (final (i, km) in [(88, 14200), (45, 15120), (3, 16030)]) {
       await db.into(db.odometer).insert(OdometerCompanion.insert(commitmentId: Value(bike), day: today.plus(-i), km: km));

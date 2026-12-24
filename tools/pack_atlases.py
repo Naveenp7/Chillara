@@ -27,9 +27,20 @@ def pack(job):
     sheet = Image.new("RGBA", (cols * w, math.ceil(n / cols) * h))
     for i, f in enumerate(frames):
         sheet.paste(f.crop((x0, y0, x1, y1)), ((i % cols) * w, (i // cols) * h))
+    info = dict(n=n, cols=cols, cell=[w, h], rect=[round(v, 5) for v in (x0 / W, y0 / H, w / W, h / H)])
+    rest = os.path.join(src, name, "idle_00.png")
+    if clip != "turn" and os.path.exists(rest):
+        # How far the body has moved from its first pose, so a hat can follow.
+        def middle(im):
+            a = im.getchannel("A").resize((54, 54)).load()
+            m = [(a[x, y], x, y) for x in range(54) for y in range(54)]
+            t = sum(v for v, _, _ in m) or 1
+            return sum(v * x for v, x, _ in m) / t / 54, sum(v * y for v, _, y in m) / t / 54
+        ox, oy = middle(Image.open(rest).convert("RGBA"))
+        info["sway"] = [[round(p - ox, 4), round(q - oy, 4)] for p, q in map(middle, frames)]
     path = os.path.join(out, f"{name}_{clip}.webp")
     sheet.save(path, quality=90, method=5, alpha_quality=95)
-    return name, clip, W / H, dict(n=n, cols=cols, cell=[w, h], rect=[round(v, 5) for v in (x0 / W, y0 / H, w / W, h / H)]), \
+    return name, clip, W / H, info, \
         os.path.getsize(path), sheet.size
 
 

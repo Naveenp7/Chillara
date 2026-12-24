@@ -24,11 +24,13 @@ import '../add/add_overlay.dart';
 import '../add/confirm_sheet.dart';
 import '../add/more_sheet.dart';
 import '../capture/capture_page.dart';
+import '../onboarding/onboarding.dart';
 import '../settings/backup_page.dart';
 import '../settings/settings_page.dart';
 import '../timeline/edit.dart';
 import '../timeline/eggs.dart';
 import '../timeline/timeline.dart';
+import '../tuck/tuck_page.dart';
 import '../world/stage.dart';
 import '../world/world.dart';
 import 'nav_bar.dart';
@@ -40,7 +42,7 @@ class Home extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l = ref.watch(ledgerProvider);
-    if (l.hasValue) return const Shell();
+    if (l.hasValue) return l.requireValue.flag('onboarded') ? const Shell() : const Onboarding();
     return Material(
       child: SkyBack(
         child: l.hasError
@@ -125,6 +127,8 @@ class ShellState extends ConsumerState<Shell> with WidgetsBindingObserver {
     if (w == null || !mounted) return;
     Navigator.popUntil(context, (r) => r.isFirst);
     switch (w['go']) {
+      case 'tuck':
+        _push(const TuckPage());
       case 'eggs':
         await _drain();
         if (mounted && ref.read(ledgerProvider).requireValue.asking.isNotEmpty) _push(const EggsPage());
@@ -306,6 +310,7 @@ class ShellState extends ConsumerState<Shell> with WidgetsBindingObserver {
       onPull: () => openTimeline(context),
       onSettings: () => _push(const SettingsPage()),
       onEggs: () => _push(const EggsPage()),
+      onTuck: () => _push(const TuckPage()),
       onOpen: (t) => openEdit(context, t.id),
       badge: ref.watch(captureProvider).value?.paused(ref.read(ledgerProvider).requireValue, DateTime.now()) ?? false
           ? Padding(

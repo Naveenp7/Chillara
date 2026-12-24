@@ -190,9 +190,12 @@ const softShadow = [
 
 /// A choice that looks like a pebble.
 class Pebble extends StatelessWidget {
-  const Pebble(this.text, {super.key, required this.on, required this.onTap, this.color = Tint.gold});
+  const Pebble(this.text, {super.key, required this.on, required this.onTap, this.color = Tint.gold, this.center = false});
 
   final String text;
+
+  /// Fills the space it is given, text in the middle.
+  final bool center;
   final bool on;
   final VoidCallback onTap;
   final Color color;
@@ -204,13 +207,14 @@ class Pebble extends StatelessWidget {
     selected: on,
     child: AnimatedContainer(
       duration: const Duration(milliseconds: 180),
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+      alignment: center ? Alignment.center : null,
+      padding: EdgeInsets.symmetric(horizontal: center ? 8 : 18, vertical: center ? 4 : 12),
       decoration: BoxDecoration(
         color: on ? Color.lerp(color, Tint.paper, .25) : Tint.paper,
         borderRadius: BorderRadius.circular(22),
         border: Border.all(color: on ? Tint.ink : const Color(0x141F2A37), width: on ? 2 : 1),
       ),
-      child: Text(text, style: Type.body(15, weight: on ? 800 : 600)),
+      child: Text(text, textAlign: center ? TextAlign.center : null, style: Type.body(15, weight: on ? 800 : 600)),
     ),
   );
 }

@@ -34,6 +34,16 @@ class MainActivity : FlutterFragmentActivity() {
         super.onCreate(savedInstanceState)
     }
 
+    override fun onStart() {
+        super.onStart()
+        capture?.visible(true)
+    }
+
+    override fun onStop() {
+        capture?.visible(false)
+        super.onStop()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         wish = wishOf(intent) ?: return

@@ -12,7 +12,8 @@ class TextEntry {
   final bool income;
 }
 
-const _words = <int, String>{
+/// Shared with the Kotlin side for its first guess at a new shop.
+const categoryWords = <int, String>{
   Cat.fuel: 'petrol|diesel|fuel|pump|petrole|cng|ev charging',
   Cat.food: 'biriyani|biryani|food|lunch|dinner|breakfast|meals|oonu|restaurant|hotel|porotta|parotta|dosa|appam|puttu|mandi|shawarma|pizza|burger|swiggy|zomato',
   Cat.tea: 'chaya|chai|tea|coffee|kaapi|kappi|snack|snacks|vada|pazhampori|bakery|juice|lime',
@@ -42,7 +43,7 @@ int? categoryFromWords(String text) {
   final t = ' ${text.toLowerCase()} ';
   int? best;
   var length = 0;
-  _words.forEach((cat, list) {
+  categoryWords.forEach((cat, list) {
     for (final w in list.split('|')) {
       if (w.length > length && RegExp('[^a-z]${RegExp.escape(w)}[^a-z]').hasMatch(t)) {
         best = cat;

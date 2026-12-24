@@ -25,7 +25,11 @@ class Bridge(private val activity: Activity, messenger: BinaryMessenger) {
 
     init {
         channel.setMethodCallHandler(::onCall)
-        Capture.onArrived = { main.post { channel.invokeMethod("arrived", null) } }
+    }
+
+    /** Only an app on screen answers for itself; in the background a notification asks. */
+    fun visible(on: Boolean) {
+        Capture.onArrived = if (on) ({ main.post { channel.invokeMethod("arrived", null) } }) else null
     }
 
     fun close() {
