@@ -1,0 +1,54 @@
+"""Pack rendered frames into trimmed WebP sheets plus one JSON index.
+python tools/pack_atlases.py RENDER_DIR"""
+import glob
+import json
+import math
+import os
+import sys
+from concurrent.futures import ThreadPoolExecutor
+from PIL import Image
+
+src = sys.argv[1]
+out = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets", "atlases")
+os.makedirs(out, exist_ok=True)
+
+
+def pack(job):
+    name, clip = job
+    frames = [Image.open(f).convert("RGBA") for f in sorted(glob.glob(os.path.join(src, name, clip + "_*.png")))]
+    W, H = frames[0].size
+    # Ignore near-invisible pixels when trimming.
+    boxes = [f.getchannel("A").point(lambda a: 255 if a > 4 else 0).getbbox() for f in frames]
+    boxes = [b for b in boxes if b]
+    x0, y0 = max(0, min(b[0] for b in boxes) - 2), max(0, min(b[1] for b in boxes) - 2)
+    x1, y1 = min(W, max(b[2] for b in boxes) + 2), min(H, max(b[3] for b in boxes) + 2)
+    w, h, n = x1 - x0, y1 - y0, len(frames)
+    cols = max(1, min(n, round(math.sqrt(n * h / w))))
+    sheet = Image.new("RGBA", (cols * w, math.ceil(n / cols) * h))
+    for i, f in enumerate(frames):
+        sheet.paste(f.crop((x0, y0, x1, y1)), ((i % cols) * w, (i // cols) * h))
+    path = os.path.join(out, f"{name}_{clip}.webp")
+    sheet.save(path, quality=90, method=5, alpha_quality=95)
+    return name, clip, W / H, dict(n=n, cols=cols, cell=[w, h], rect=[round(v, 5) for v in (x0 / W, y0 / H, w / W, h / H)]), \
+        os.path.getsize(path), sheet.size
+
+
+jobs = []
+for d in sorted(os.listdir(src)):
+    if os.path.isdir(os.path.join(src, d)):
+        jobs += [(d, c) for c in sorted({os.path.basename(f).rsplit("_", 1)[0] for f in glob.glob(os.path.join(src, d, "*.png"))})]
+index, total, mem = {}, 0, 0
+with ThreadPoolExecutor(6) as ex:
+    for name, clip, aspect, info, size, dim in ex.map(pack, jobs):
+        s = index.setdefault(name, {"aspect": round(aspect, 5), "clips": {}})
+        for m in glob.glob(os.path.join(src, name, "meta_*.json")):
+            meta = json.load(open(m))
+            s.update({k: meta[k] for k in ("mouth", "ground", "foot")})
+            if clip in meta["clips"]:
+                info["height"] = meta["clips"][clip]["height"]
+        s["clips"][clip] = info
+        total += size
+        mem += dim[0] * dim[1] * 4
+        print(f"{name}_{clip}: {dim[0]}x{dim[1]} {size // 1024} KB")
+json.dump(index, open(os.path.join(out, "atlases.json"), "w"), separators=(",", ":"))
+print(f"total {total / 1e6:.1f} MB on disk, {mem / 1e6:.0f} MB if everything were decoded")
