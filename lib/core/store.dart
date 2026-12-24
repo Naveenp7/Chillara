@@ -7,8 +7,10 @@ import '../engine/day.dart';
 import '../engine/garage.dart';
 import '../engine/insights.dart';
 import '../engine/ledger.dart';
+import 'capture.dart';
 import 'db/db.dart';
 import 'db/seed.dart';
+import 'geo_ids.dart';
 
 /// What the add sheet, the parser and imports hand over.
 class Draft {
@@ -266,6 +268,157 @@ class Store {
     await (db.delete(db.xpEvents)..where((x) => x.key.isIn(['log:$id', 'cat:$id']))).go();
     await (db.delete(db.transactions)..where((t) => t.id.equals(id))).go();
   });
+
+  // -------------------------------------------------------------- capture
+
+  /// Same shop? One name starts with the other, or they share a long word.
+  static bool similar(String a, String b) {
+    final x = fold(a), y = fold(b);
+    if (x.isEmpty || y.isEmpty || x == y) return true;
+    final (s, l) = x.length <= y.length ? (x, y) : (y, x);
+    if (s.length >= 4 && l.replaceAll(' ', '').startsWith(s.replaceAll(' ', ''))) return true;
+    final words = x.split(' ').where((w) => w.length >= 4).toSet();
+    return y.split(' ').any(words.contains);
+  }
+
+  static const _byHand = {'manual', 'voice', 'photo', 'paste', 'share'};
+
+  /// Stores one captured payment, or adds its details to the entry it belongs to.
+  /// Doing it twice changes nothing. Anything unsure is left as a Mystery Egg.
+  Future<({int id, bool fresh, int? category})?> capture(Captured c) => db.transaction(() async {
+    final key = 'cap:${c.id}';
+    final dir = c.out ? 'out' : 'in';
+    var old = await (db.select(db.transactions)..where((t) => t.uniqueKey.equals(key))).getSingleOrNull();
+    if (old?.deletedAt != null) return null;
+
+    if (old == null && c.ref.isNotEmpty) {
+      final same = await (db.select(db.transactions)..where((t) => t.upiRef.equals(c.ref))).get();
+      old = same.where((t) => t.direction == dir).firstOrNull;
+      // Both ends of one payment are mine, so it is only moving between accounts.
+      final other = same.where((t) => t.direction != dir && t.amountPaise == c.paise && t.deletedAt == null).firstOrNull;
+      if (old == null && other != null) {
+        await edit(other.id, const TransactionsCompanion(type: Value('transfer'), categoryId: Value(null), status: Value('done')));
+        final id = await add(Draft(paise: c.paise, type: 'transfer', at: c.at, source: c.sms ? 'sms' : 'notification', upiRef: c.ref, uniqueKey: key, accountId: await _account(c)));
+        if (id != null && c.out) await edit(id, const TransactionsCompanion(direction: Value('out')));
+        return id == null ? null : (id: id, fresh: true, category: null);
+      }
+    }
+    if (old == null) {
+      // Written down by hand a moment ago?
+      final at = c.at.millisecondsSinceEpoch;
+      final near = await (db.select(db.transactions)..where(
+        (t) => t.amountPaise.equals(c.paise) & t.direction.equals(dir) & t.deletedAt.isNull() & t.uniqueKey.isNull() & t.upiRef.isNull() & t.occurredAt.isBetweenValues(at - 180000, at + 180000),
+      )).get();
+      for (final t in near) {
+        if (!_byHand.contains(t.source)) continue;
+        final m = t.merchantId == null ? null : await (db.select(db.merchants)..where((x) => x.id.equals(t.merchantId!))).getSingleOrNull();
+        if (similar(m?.name ?? '', c.payee)) old = t;
+      }
+    }
+
+    final place = await _placeFor(c);
+    if (old != null) {
+      if (old.deletedAt != null) return null;
+      final merchant = old.merchantId ?? await merchantId(c.payee, online: c.online);
+      await edit(old.id, TransactionsCompanion(
+        merchantId: Value(merchant),
+        upiRef: Value(old.upiRef ?? (c.ref.isEmpty ? null : c.ref)),
+        accountId: Value(old.accountId ?? await _account(c)),
+        placeId: Value(old.placeId ?? place),
+        uniqueKey: Value(old.uniqueKey ?? key),
+      ));
+      if (old.status == 'ask' && c.type != null) await edit(old.id, TransactionsCompanion(type: Value(c.type!), status: const Value('done')));
+      if (old.status == 'ask' && c.category != null) await categorise(old.id, c.category!);
+      if (old.uniqueKey == null && old.type == 'expense') await _learn(merchant, old.categoryId);
+      return (id: old.id, fresh: false, category: null);
+    }
+
+    var type = c.out ? 'expense' : (c.type ?? 'income');
+    var category = c.category;
+    int? commitment;
+    final shop = await findMerchant(c.payee);
+    var ask = c.out ? category == null : c.type == null;
+    if (c.kind == 'CARD_BILL') {
+      // The card's own purchases already count, so its bill must not.
+      final cards = await (db.select(db.accounts)..where((a) => a.lastDigits.equals(c.account) & a.lastDigits.equals('').not())).get();
+      final spent = cards.isEmpty ? null : await (db.select(db.transactions)..where((t) => t.accountId.isIn([for (final a in cards) a.id]) & t.type.equals('expense'))..limit(1)).getSingleOrNull();
+      if (!c.out || spent != null) {
+        type = 'transfer';
+        ask = false;
+      }
+    } else if (c.out) {
+      if (shop != null && shop.confirmations >= 2) category ??= shop.defaultCategoryId;
+      for (final k in await (db.select(db.commitments)..where((x) => x.active.equals(true) & x.amountPaise.equals(c.paise))).get()) {
+        if (c.payee.isEmpty || !similar(k.name, c.payee)) continue;
+        commitment = k.id;
+        category ??= k.categoryId;
+      }
+      ask = category == null;
+    } else if (c.kind == 'REFUND' && shop != null) {
+      final bought = await (db.select(db.transactions)
+            ..where((t) => t.merchantId.equals(shop.id) & t.type.equals('expense') & t.deletedAt.isNull() & t.amountPaise.isBiggerOrEqualValue(c.paise))
+            ..orderBy([(t) => OrderingTerm.desc(t.occurredAt)])
+            ..limit(1))
+          .getSingleOrNull();
+      if (bought?.categoryId != null) {
+        type = 'refund';
+        category = bought!.categoryId;
+        ask = false;
+      }
+    }
+    final id = await add(Draft(
+      paise: c.paise, type: type, categoryId: category, merchant: c.payee, at: c.at, commitmentId: commitment, ask: ask, online: c.online,
+      source: c.imported ? 'import' : (c.sms ? 'sms' : 'notification'), upiRef: c.ref.isEmpty ? null : c.ref, uniqueKey: key,
+      accountId: await _account(c), placeId: place,
+    ));
+    if (id == null) return null;
+    if (type == 'transfer' && c.out) await edit(id, const TransactionsCompanion(direction: Value('out')));
+    final merchant = (await tx(id))!.merchantId;
+    if (c.lat != null && place != null && merchant != null) await _learnPlace(merchant, place);
+    return (id: id, fresh: true, category: ask ? null : category);
+  });
+
+  Future<int?> _account(Captured c) async {
+    if (c.account.isEmpty) return null;
+    final a = await (db.select(db.accounts)..where((x) => x.lastDigits.equals(c.account))).get();
+    if (a.isNotEmpty) return a.first.id;
+    return db.into(db.accounts).insert(AccountsCompanion.insert(label: c.bank, kind: 'bank', lastDigits: Value(c.account)));
+  }
+
+  /// Where this was paid: the fix taken then, or the shop's known place.
+  Future<int?> _placeFor(Captured c) async {
+    if (c.online) return null;
+    if (c.lat != null) return placeAt(c.lat!, c.lng!, accuracy: c.accuracy, label: c.payee);
+    final m = await findMerchant(c.payee);
+    return m != null && !m.isOnline && m.placeConfirmations >= 2 ? m.defaultPlaceId : null;
+  }
+
+  /// The place within 60 m of this point, or a new one.
+  Future<int> placeAt(double lat, double lng, {double accuracy = 0, String label = ''}) async {
+    int? best;
+    var near = 60.0;
+    for (final p in await db.select(db.places).get()) {
+      final d = metres(p.lat, p.lng, lat, lng);
+      if (d <= near) {
+        near = d;
+        best = p.id;
+      }
+    }
+    return best ?? await db.into(db.places).insert(placeRow(lat, lng, label: label, accuracy: accuracy));
+  }
+
+  Future<void> setPlace(int txId, int? placeId) => db.transaction(() async {
+    await edit(txId, TransactionsCompanion(placeId: Value(placeId)));
+    final t = await tx(txId);
+    if (placeId != null && t?.merchantId != null) await _learnPlace(t!.merchantId!, placeId);
+  });
+
+  Future<void> _learnPlace(int merchantId, int placeId) async {
+    final m = await (db.select(db.merchants)..where((x) => x.id.equals(merchantId))).getSingle();
+    await (db.update(db.merchants)..where((x) => x.id.equals(merchantId))).write(
+      MerchantsCompanion(defaultPlaceId: Value(placeId), placeConfirmations: Value(m.defaultPlaceId == placeId ? m.placeConfirmations + 1 : 1)),
+    );
+  }
 
   // ----------------------------------------------------------- commitments
 

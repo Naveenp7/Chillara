@@ -42,9 +42,11 @@ void main() {
       await run(t, 600);
       await t.tap(find.bySemanticsLabel('Settings'));
       await run(t, 500);
-      for (final page in ['Salary', 'EMIs & bills', 'Creatures & plans', 'Dream', 'Backup']) {
+      for (final page in ['Salary', 'EMIs & bills', 'Creatures & plans', 'Dream', 'UPI capture', 'Backup']) {
         final line = find.text(page);
         await t.scrollUntilVisible(line, 80, scrollable: find.byType(Scrollable).last);
+        await t.ensureVisible(line);
+        await t.pump();
         await t.tap(line);
         await run(t, 600);
         await t.binding.handlePopRoute();

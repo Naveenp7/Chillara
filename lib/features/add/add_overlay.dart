@@ -565,7 +565,7 @@ class _Layout {
     sheet = Rect.fromLTWH(0, size.height - h, size.width, h);
     pileRoom = (h * .24).clamp(84.0, 124.0);
     pile = Offset(size.width / 2, sheet.top + labels + amount + pileRoom - 20);
-    box = math.min(math.min(slot * (s._who.length < 3 ? 1.1 : 1.42), (sheet.top - pad.top) * 1.16), 290);
+    box = math.min(math.min(slot * (s._who.length < 3 ? 1.1 : 1.34), (sheet.top - pad.top) * 1.16), 290);
     final info = AtlasStore.instance.sprites[s._who.first.sprite];
     creatureTop = sheet.top - box * .045 - box * (info?.ground ?? .8);
   }

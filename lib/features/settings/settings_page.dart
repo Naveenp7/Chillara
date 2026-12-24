@@ -10,6 +10,7 @@ import '../../app/ui.dart';
 import '../../core/db/db.dart';
 import '../../core/money/money.dart';
 import '../../engine/ledger.dart';
+import '../capture/capture_page.dart';
 import '../lock/lock.dart';
 import 'backup_page.dart';
 import 'commitment_page.dart';
@@ -40,6 +41,7 @@ class SettingsPage extends ConsumerWidget {
         Paper(
           child: Column(
             children: [
+              Line('UPI capture', value: !l.flag('capture') ? 'Off' : (ref.watch(captureProvider).value?.paused(l, DateTime.now()) ?? false ? 'Paused' : 'On'), onTap: () => go(const CapturePage())),
               Toggle('App lock', on: flags.on('lock'), onChanged: (v) async {
                 // Turning it on or off both need the phone's own lock.
                 if (await unlock()) {

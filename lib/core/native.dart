@@ -4,6 +4,12 @@ import 'package:flutter/services.dart';
 abstract final class Native {
   static const _c = MethodChannel('chillara/native');
 
+  /// Runs [f] when a notification, widget, shortcut or share asks for something.
+  static void onWish(void Function()? f) => _c.setMethodCallHandler(f == null ? null : (c) async => c.method == 'wish' ? f() : null);
+
+  /// What was asked, once.
+  static Future<Map<String, String>?> wish() => _c.invokeMapMethod<String, String>('wish');
+
   static Future<void> secure(bool on) => _c.invokeMethod<void>('secure', on);
 
   static Future<({String uri, String name})?> pickFolder() async {

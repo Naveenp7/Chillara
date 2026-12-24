@@ -290,11 +290,18 @@ class Line extends StatelessWidget {
       child: Row(
         children: [
           if (leading != null) ...[leading!, const SizedBox(width: 12)],
-          Flexible(flex: 3, child: Text(title, style: Type.body(16, weight: 700, color: danger ? Tint.laterite : Tint.ink))),
-          const SizedBox(width: 12),
           Expanded(
-            flex: 2,
-            child: Text(value ?? '', textAlign: TextAlign.right, maxLines: 1, overflow: TextOverflow.ellipsis, style: Type.body(15, color: Tint.inkSoft)),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Flexible(flex: 3, child: Text(title, style: Type.body(16, weight: 700, color: danger ? Tint.laterite : Tint.ink))),
+                const SizedBox(width: 12),
+                Flexible(
+                  flex: 2,
+                  child: Text(value ?? '', textAlign: TextAlign.right, maxLines: 1, overflow: TextOverflow.ellipsis, style: Type.body(15, color: Tint.inkSoft)),
+                ),
+              ],
+            ),
           ),
           if (onTap != null) const Icon(Icons.chevron_right_rounded, color: Tint.inkSoft),
         ],

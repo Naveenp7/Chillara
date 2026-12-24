@@ -8,7 +8,9 @@ import '../../app/feel.dart';
 import '../../app/state.dart';
 import '../../app/tokens.dart';
 import '../../app/ui.dart';
+import '../../core/capture.dart';
 import '../../core/money/money.dart';
+import '../../core/native.dart';
 import '../../core/store.dart';
 import '../../creatures/actor.dart';
 import '../../creatures/atlas.dart';
@@ -21,6 +23,7 @@ import '../../engine/safe.dart';
 import '../add/add_overlay.dart';
 import '../add/confirm_sheet.dart';
 import '../add/more_sheet.dart';
+import '../capture/capture_page.dart';
 import '../settings/backup_page.dart';
 import '../settings/settings_page.dart';
 import '../timeline/edit.dart';
@@ -96,6 +99,8 @@ class ShellState extends ConsumerState<Shell> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     final l = ref.read(ledgerProvider).requireValue;
+    _teach(l);
+    unawaited(_drain());
     Feel.haptics = l.flag('haptics', true);
     Feel.sound = l.flag('sound');
     _order(l);
@@ -110,19 +115,70 @@ class ShellState extends ConsumerState<Shell> with WidgetsBindingObserver {
       ]);
     }());
     _daily();
+    Capture.onArrived(_drain);
+    Native.onWish(_wish);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _wish());
+  }
+
+  Future<void> _wish() async {
+    final w = await Native.wish();
+    if (w == null || !mounted) return;
+    Navigator.popUntil(context, (r) => r.isFirst);
+    switch (w['go']) {
+      case 'eggs':
+        await _drain();
+        if (mounted && ref.read(ledgerProvider).requireValue.asking.isNotEmpty) _push(const EggsPage());
+    }
+  }
+
+  /// Brings in what was captured and lets those creatures eat.
+  Future<void> _drain() async {
+    if (_draining || ref.read(demoProvider)) return;
+    _draining = true;
+    try {
+      final l = ref.read(ledgerProvider).requireValue;
+      final fed = await drainInbox(ref.read(storeProvider).requireValue);
+      if (!mounted || _adding) return;
+      for (final id in fed.toSet().take(3)) {
+        final c = l.category(id);
+        if (c == null) continue;
+        _troupe.of(Critter.of(c)).play('eat');
+        Feel.creature(c.creatureId);
+        await Future<void>.delayed(const Duration(milliseconds: 350));
+      }
+    } on PlatformException {
+      // The inbox keeps everything until it can be read.
+    } finally {
+      _draining = false;
+    }
+  }
+
+  bool _draining = false;
+  Timer? _hintTimer;
+
+  /// Capture works while the app is closed, so it needs a copy of what was learned.
+  void _teach(Ledger l) {
+    _hintTimer?.cancel();
+    if (ref.read(demoProvider)) return;
+    _hintTimer = Timer(const Duration(milliseconds: 900), () => Capture.hints(captureHints(l, Day.from(DateTime.now()))).ignore());
   }
 
   Future<void> _daily() async => autoBackup(ref.read(storeProvider).requireValue, ref.read(deviceProvider.notifier), await ref.read(deviceProvider.future));
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState s) {
-    if (s == AppLifecycleState.resumed) _daily();
+    if (s != AppLifecycleState.resumed) return;
+    _daily();
+    _drain();
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _undoTimer?.cancel();
+    _hintTimer?.cancel();
+    Capture.onArrived(null);
+    Native.onWish(null);
     _troupe.dispose();
     _mascot.dispose();
     super.dispose();
@@ -251,12 +307,34 @@ class ShellState extends ConsumerState<Shell> with WidgetsBindingObserver {
       onSettings: () => _push(const SettingsPage()),
       onEggs: () => _push(const EggsPage()),
       onOpen: (t) => openEdit(context, t.id),
+      badge: ref.watch(captureProvider).value?.paused(ref.read(ledgerProvider).requireValue, DateTime.now()) ?? false
+          ? Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Press(
+                label: 'Capture paused. Fix it',
+                onTap: () => _push(const CapturePage()),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+                  decoration: BoxDecoration(color: Tint.paper, borderRadius: BorderRadius.circular(18), boxShadow: softShadow),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.pause_circle_rounded, size: 18, color: Tint.laterite),
+                      const SizedBox(width: 6),
+                      Text('Capture paused', style: Type.body(14, weight: 700)),
+                    ],
+                  ),
+                ),
+              ),
+            )
+          : null,
     ),
     _ => const SizedBox.shrink(),
   };
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(ledgerProvider, (_, now) => now.hasValue ? _teach(now.requireValue) : null);
     final l = ref.ledger;
     final today = ref.watch(todayProvider);
     final safe = safeToSpend(l, today);

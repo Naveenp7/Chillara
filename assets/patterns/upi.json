@@ -1,0 +1,92 @@
+{
+  "version": 1,
+  "note": "Add a bank: copy one entry under banks, put its SMS header parts in headers, and if needed its own payee patterns. No code change needed.",
+  "apps": [
+    {"package": "com.google.android.apps.nbu.paisa.user", "name": "Google Pay"},
+    {"package": "com.phonepe.app", "name": "PhonePe"},
+    {"package": "net.one97.paytm", "name": "Paytm"},
+    {"package": "in.org.npci.upiapp", "name": "BHIM"},
+    {"package": "in.amazon.mShop.android.shopping", "name": "Amazon Pay"},
+    {"package": "com.dreamplug.androidapp", "name": "CRED"},
+    {"package": "com.naviapp", "name": "Navi"},
+    {"package": "money.super.payments", "name": "super.money"},
+    {"package": "com.sbi.lotusintouch", "name": "YONO SBI"},
+    {"package": "com.sbi.upi", "name": "BHIM SBI Pay"},
+    {"package": "com.snapwork.hdfc", "name": "HDFC Bank"},
+    {"package": "com.csam.icici.bank.imobile", "name": "ICICI iMobile"},
+    {"package": "com.axis.mobile", "name": "Axis Mobile"},
+    {"package": "com.msf.kbank.mobile", "name": "Kotak"},
+    {"package": "com.fedmobile", "name": "Federal Bank"},
+    {"package": "com.SIBMobile", "name": "South Indian Bank"},
+    {"package": "com.canarabank.mobility", "name": "Canara ai1"}
+  ],
+  "banks": [
+    {"id": "sbi", "name": "SBI", "headers": ["SBIUPI", "SBIINB", "SBIPSG", "ATMSBI", "CBSSBI", "SBIBNK", "SBYONO", "SBICRD"],
+     "payee": ["trf to (.+?)\\s+ref ?no", "transfer (?:to|from) (.+?)\\s+ref ?no"]},
+    {"id": "hdfc", "name": "HDFC Bank", "headers": ["HDFCBK", "HDFCBN"],
+     "payee": ["\\nto (.+?)\\n", "from vpa (.+?)\\s*\\(upi"]},
+    {"id": "icici", "name": "ICICI Bank", "headers": ["ICICIB", "ICICIT", "ICICBK"],
+     "payee": ["; (.+?) credited", "from (.+?)\\. ?upi"]},
+    {"id": "axis", "name": "Axis Bank", "headers": ["AXISBK", "AXISBN"],
+     "payee": ["upi/p2[am]/\\d{12}/([^/\\n]+)"]},
+    {"id": "kotak", "name": "Kotak", "headers": ["KOTAKB", "KTKBNK"],
+     "payee": ["\\bto (.+?) on \\d", "\\bfrom (?!kotak)(.+?) on \\d"]},
+    {"id": "federal", "name": "Federal Bank", "headers": ["FEDBNK", "FEDFIB", "FEDSCP"],
+     "payee": ["to vpa (.+?)\\. ?ref", "from vpa (.+?)\\. ?ref", "\\bto (.+?)\\. ?ref"]},
+    {"id": "sib", "name": "South Indian Bank", "headers": ["SIBSMS", "SIBBNK", "SIBLTD"],
+     "payee": ["\\bto:? (.+?)(?:\\.|,| on )", "\\bfrom:? (.+?)(?:\\.|,| on )"]},
+    {"id": "canara", "name": "Canara Bank", "headers": ["CANBNK", "CNRBNK"],
+     "payee": ["\\bto (.+?), ?upi"]},
+    {"id": "bob", "name": "Bank of Baroda", "headers": ["BOBSMS", "BOBTXN", "BARBNK"]},
+    {"id": "pnb", "name": "PNB", "headers": ["PNBSMS", "PNBBNK"]},
+    {"id": "union", "name": "Union Bank", "headers": ["UNIONB", "UBISMS"]},
+    {"id": "iob", "name": "Indian Overseas Bank", "headers": ["IOBCHN", "IOBBNK"]},
+    {"id": "indian", "name": "Indian Bank", "headers": ["INDBNK", "INDBMK"]},
+    {"id": "idfc", "name": "IDFC FIRST", "headers": ["IDFCFB", "IDFCBK"]},
+    {"id": "indus", "name": "IndusInd", "headers": ["INDUSB", "INDUSL"]},
+    {"id": "yes", "name": "YES Bank", "headers": ["YESBNK", "YESBKL"]},
+    {"id": "kgb", "name": "Kerala Gramin Bank", "headers": ["KGBANK", "KERGMB"]},
+    {"id": "esaf", "name": "ESAF", "headers": ["ESAFBK", "ESAFSB"]},
+    {"id": "dhan", "name": "Dhanlaxmi Bank", "headers": ["DHANBK", "DHNBNK"]},
+    {"id": "ippb", "name": "India Post Bank", "headers": ["IPBMSG", "IPPBNK"]},
+    {"id": "paytmbank", "name": "Paytm", "headers": ["PAYTMB", "IPAYTM"]}
+  ],
+  "reject": [
+    {"id": "otp", "re": "\\b\\d{4,8}\\b is .{0,40}\\b(otp|one[- ]time|password|verification code|code)\\b|\\b(otp|one[- ]time password|verification code)\\b.{0,60}\\bis\\b.{0,8}\\b\\d{4,8}\\b|\\b(use|enter|share) otp\\b.{0,20}\\d{4,8}"},
+    {"id": "failed", "re": "\\b(failed|declined|unsuccessful|not successful|not processed|could ?n[o']t be (processed|completed)|insufficient (funds|balance)|cancelled|timed out|expired)\\b"},
+    {"id": "pending", "re": "\\b(pending|is being processed|processing your|in progress|initiated)\\b"},
+    {"id": "collect", "re": "\\b(has requested|requested (money|rs|inr|₹|\\d)|requesting|collect request|payment request|request(ed)? .{0,24}from you|asked you|approve .{0,30}(payment|request))\\b"},
+    {"id": "future", "re": "\\b(will be (auto-?)?(debited|deducted|charged)|to be debited|would be debited|is scheduled|scheduled (for|on)|is due|due (on|by|date)|upcoming|auto-?pay .{0,40}(on|set|created|registered)|mandate .{0,40}(created|registered|set up|active)|remember to pay|maintain (sufficient )?balance)\\b",
+     "unless": "\\b(has been|have been|was|is|successfully) (debited|paid|charged)\\b|\\bdebited (by|for|with)\\b"},
+    {"id": "offer", "re": "\\b(offer|cashback (up ?to|of up)|win|won a|discount|% off|flat \\d|voucher|coupon|pre-?approved|apply now|click|loan of|get (up ?to|rs|inr|₹)|scratch card|reward points|t&c|limited period|upgrade)\\b",
+     "unless": "\\b(debited|credited|sent|paid)\\b.{0,60}\\b(a/?c|acct|account|upi|vpa|ref)|\\b(a/?c|acct|account|upi|vpa|ref).{0,60}\\b(debited|credited|sent|paid)\\b"}
+  ],
+  "cardBill": "(payment (of|for) .{0,40}(received|credited).{0,40}credit card|credit card bill|towards your .{0,20}credit card)",
+  "refund": "\\b(refund(ed)?|reversal|reversed|returned|chargeback|cashback .{0,30}credited|money back)\\b",
+  "balance": "(?:avl|avail(?:able)?|a/?c|final|total|closing|updated|curr(?:ent)?|clear|new)?\\.? ?(?:avail(?:able)?\\.? ?)?\\b(?:bal(?:ance)?)\\b[^\\d₹]{0,16}(?:rs\\.?|inr|₹)? ?([\\d,]+(?:\\.\\d{1,2})?)",
+  "debit": "\\b(debited|debit|sent|paid|spent|withdrawn|transferred|payment (?:of|successful|done)|purchase)\\b",
+  "credit": "\\b(credited|credit alert|received|deposited|paid you|sent you|added to)\\b",
+  "amount": [
+    "(?:rs\\.?|inr|₹|rupees) ?([\\d,]+(?:\\.\\d{1,2})?)",
+    "\\b(?:debited|credited)(?: by| for| with)? ([\\d,]+(?:\\.\\d{1,2})?)\\b"
+  ],
+  "ref": [
+    "\\b(?:upi ?ref(?:erence)?|ref(?:erence)?|rrn|utr|txn|transaction|upi)(?: ?(?:no|id|number|num))?[ .:#-]{0,3}(\\d{12})\\b",
+    "\\bupi/(?:p2[am]|cr|dr)/(\\d{12})\\b",
+    "\\b(\\d{12})\\b"
+  ],
+  "account": [
+    "\\b(?:a/?c|acct?|account|card)(?: ?(?:no|number|ending|with))*[ .:-]{0,3}[x*\\u2022.]*(\\d{3,6})\\b"
+  ],
+  "vpa": "\\b([a-z0-9][a-z0-9._-]{1,60}@[a-z][a-z0-9]{1,20})\\b",
+  "payee": [
+    "\\b(?:paid|sent|transferred) (?:rs\\.?|inr|₹)? ?[\\d,.]+ to (.+?)(?: on | via | using | from |\\.|\\n|$)",
+    "\\bpayment (?:of|to) .{0,20}? ?to (.+?)(?: on | via | was | is |\\.|\\n|$)",
+    "^(.+?) (?:paid|sent) you\\b",
+    "\\breceived .{0,20}? from (.+?)(?: on | via | in |\\.|\\n|$)",
+    "\\bat (.+?)(?: on |\\.|,|\\n|$)",
+    "\\bto (?:vpa )?(.+?)(?: on |, ?upi|\\. | ref|\\n|\\(|$)",
+    "\\bfrom (?:vpa )?(.+?)(?: on |, ?upi|\\. | ref|\\n|\\(|$)"
+  ],
+  "online": "\\b(amazon|flipkart|myntra|meesho|ajio|nykaa|netflix|spotify|hotstar|youtube|google play|apple|swiggy|zomato|blinkit|zepto|instamart|bigbasket|irctc|makemytrip|redbus|bookmyshow|jio|airtel|vodafone|bsnl|kseb|razorpay|payu|cashfree|billdesk|lic)\\b"
+}

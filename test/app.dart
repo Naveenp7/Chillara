@@ -7,7 +7,6 @@ import 'package:chillara/main.dart';
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:drift/native.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -41,6 +40,7 @@ Future<Store> launch(
   double text = 1,
   Map<String, String> flags = const {},
   Future<void> Function(Store)? before,
+  Future<Object?> Function(MethodCall)? capture,
 }) async {
   driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
   t.view
@@ -56,6 +56,7 @@ Future<Store> launch(
   messenger.setMockMethodCallHandler(const MethodChannel('$sensors/method'), (_) async => null);
   messenger.setMockStreamHandler(const EventChannel('$sensors/accelerometer'), MockStreamHandler.inline(onListen: (_, _) {}));
   messenger.setMockMethodCallHandler(const MethodChannel('chillara/native'), (_) async => null);
+  messenger.setMockMethodCallHandler(const MethodChannel('chillara/capture'), capture ?? (_) async => null);
   final store = Store(AppDb(NativeDatabase.memory()));
   await t.runAsync(() async {
     await store.set('onboarded', true);

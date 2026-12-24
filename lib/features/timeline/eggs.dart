@@ -128,6 +128,13 @@ class _EggsPageState extends ConsumerState<EggsPage> with SingleTickerProviderSt
             _away(const Offset(0, 320), () async {
               if (t.direction == 'in') await store.edit(t.id, const TransactionsCompanion(type: Value('refund')));
               await store.categorise(t.id, c.id);
+              final twins = [for (final o in eggs.skip(1)) if (o.merchantId != null && o.merchantId == t.merchantId && o.direction == t.direction) o];
+              if (twins.isEmpty || !context.mounted) return;
+              say(context, '${twins.length} more from ${l.merchantName(t)}', action: 'Same', onAction: () async {
+                for (final o in twins) {
+                  await store.categorise(o.id, c.id);
+                }
+              });
             });
           },
         ),

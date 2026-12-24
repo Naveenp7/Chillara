@@ -257,8 +257,12 @@ class _WorldSceneState extends ConsumerState<WorldScene> {
       right: 0,
       top: pad.top + 10,
       child: Stack(
+        // The button is taller than a short title.
+        clipBehavior: Clip.none,
         children: [
-          Center(
+          Container(
+            alignment: Alignment.topCenter,
+            constraints: const BoxConstraints(minHeight: 56),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 70),
               child: Press(

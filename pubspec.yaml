@@ -53,6 +53,8 @@ flutter:
     - assets/shaders/mist.frag
   assets:
     - assets/atlases/
+    - assets/patterns/
+    - assets/CREDITS.md
   fonts:
     - family: Baloo
       fonts:

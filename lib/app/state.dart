@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/capture.dart';
 import '../core/db/open.dart';
 import '../core/demo.dart';
 import '../core/store.dart';
@@ -85,6 +86,39 @@ class TodayNotifier extends Notifier<Day> with WidgetsBindingObserver {
 }
 
 final todayProvider = NotifierProvider<TodayNotifier, Day>(TodayNotifier.new);
+
+/// Permissions behind capture, checked again each time the app returns.
+class CaptureNotifier extends AsyncNotifier<CaptureStatus> with WidgetsBindingObserver {
+  @override
+  Future<CaptureStatus> build() {
+    WidgetsBinding.instance.addObserver(this);
+    ref.onDispose(() => WidgetsBinding.instance.removeObserver(this));
+    return Capture.status();
+  }
+
+  Future<void> refresh() async => state = AsyncData(await Capture.status());
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState s) {
+    if (s == AppLifecycleState.resumed) refresh();
+  }
+}
+
+final captureProvider = AsyncNotifierProvider<CaptureNotifier, CaptureStatus>(CaptureNotifier.new);
+
+/// Moves captured payments from the phone's inbox into the store. Returns the
+/// creatures that ate while you were away.
+Future<List<int>> drainInbox(Store store) async {
+  final waiting = await Capture.waiting();
+  if (waiting.isEmpty) return const [];
+  final fed = <int>[];
+  for (final c in waiting) {
+    final r = await store.capture(c);
+    if (r != null && r.fresh && r.category != null) fed.add(r.category!);
+  }
+  await Capture.took([for (final c in waiting) c.id]);
+  return fed;
+}
 
 extension StoreAccess on WidgetRef {
   Store get store => read(storeProvider).requireValue;
