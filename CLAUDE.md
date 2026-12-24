@@ -4,7 +4,7 @@ Android-only Flutter expense tracker for one user. Full specification: `docs/SPE
 
 **Current phase: 0 (look test). Do not start phase 1 until Naveen says it feels good on the phone.**
 
-Working rules: reply in simple English; never claim something works unless it was run; ask only about things that are costly to change or affect data or privacy; no hidden simplifications.
+Working rules: reply in simple English; no Anthropic or Claude co-author line in commit messages; never claim something works unless it was run; ask only about things that are costly to change or affect data or privacy; no hidden simplifications.
 
 The sections below are copied from the spec.
 

@@ -385,7 +385,7 @@ class _CloseUpState extends State<_CloseUp> with SingleTickerProviderStateMixin 
   @override
   Widget build(BuildContext context) {
     final size = widget.size;
-    final box = math.min(size.width * 1.42, size.height * .68);
+    final box = math.min(size.width * 1.32, size.height * .68);
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onHorizontalDragStart: (_) {

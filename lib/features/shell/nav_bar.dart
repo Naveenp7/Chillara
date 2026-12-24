@@ -161,12 +161,9 @@ class _NavBarState extends State<NavBar> with SingleTickerProviderStateMixin {
     ),
     child: ClipRRect(
       borderRadius: BorderRadius.circular(NavBar.height / 2),
-      child: BackdropFilter(
-        filter: ui.ImageFilter.blur(sigmaX: 14, sigmaY: 14),
-        child: CustomPaint(
-          painter: _LiquidPainter(this, centre),
-          child: const SizedBox.expand(),
-        ),
+      child: CustomPaint(
+        painter: _LiquidPainter(this, centre),
+        child: const SizedBox.expand(),
       ),
     ),
   );
@@ -250,8 +247,8 @@ class _LiquidPainter extends CustomPainter {
       r,
       Paint()
         ..shader = ui.Gradient.linear(Offset.zero, Offset(0, size.height), const [
-          Color(0xF2FFFFFF),
-          Color(0xD9FFFBF4),
+          Color(0xFAFFFFFF),
+          Color(0xF2FFFBF4),
         ]),
     );
     final shader = s._shader;

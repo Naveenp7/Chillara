@@ -10,6 +10,9 @@
 - **Voice, camera, paste and more icons are hidden** in the add sheet until they work (rule 9).
 - **Navigation places in phase 0:** World shows all three characters. The other places are not built, so in this test build each tab shows one character close up that can be turned 360 degrees. No fake map or charts.
 - **Haptics are on, sound is absent** in phase 0. The sound switch arrives with the settings screen.
+- **No live blur behind the nav bar.** Measured on the Motorola Edge 50 Pro: blur took drawing from 1.7 ms to 16 ms per frame. A nearly opaque white pill looks the same against the pale sky.
+- **Turntables are rendered at 864 px**, other clips at 432 px, because close-ups fill the screen.
+- **The icon is an interim Chillu**, so the phone shows no Flutter logo. The designed icon is phase 9.
 - **Signing.** Phase 0 uses this computer's debug key, since nothing is stored. A permanent key is made before phase 1 holds real data; installing that build needs one uninstall of the look test.
 - **Coins are thrown, not dropped on.** A flick picks the creature closest to its direction. A slow drag picks the creature under the finger. Anything else springs back and logs nothing.
 - **The expense counts when the coins leave the hand**, so closing the sheet early never loses it.

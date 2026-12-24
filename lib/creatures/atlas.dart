@@ -66,7 +66,7 @@ class AtlasStore extends ChangeNotifier {
   AtlasStore._();
   static final instance = AtlasStore._();
 
-  static const _budget = 120 << 20;
+  static const _budget = 140 << 20;
 
   final Map<String, SpriteInfo> sprites = {};
   final Map<String, ui.Image> _images = {};

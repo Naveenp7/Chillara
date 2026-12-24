@@ -7,6 +7,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import bpy
 from common import *
 from creatures import CAST, CLIPS
 
@@ -38,6 +39,9 @@ for name in a.only.split(","):
         n = 24 if clip == "turn" else CLIPS[clip]
         want = [int(x) for x in a.frames.split(",")] if a.frames else range(n)
         heights = []
+        # Turntables are shown large, so they get more pixels.
+        r = bpy.context.scene.render
+        r.resolution_x = r.resolution_y = a.res * 2 if clip == "turn" else a.res
         t0 = time.time()
         for i in range(n):
             if clip == "turn":
