@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:drift/drift.dart';
 
 import '../engine/day.dart';
+import '../engine/ledger.dart';
 import 'db/db.dart';
 import 'db/seed.dart';
 import 'geo_ids.dart';
@@ -11,7 +12,7 @@ import 'treats.dart';
 
 /// 90 days of made-up life in its own database file. Never mixed with real data.
 Future<void> fillDemo(Store s) async {
-  if (await s.get('demoVersion') == '2') return;
+  if (await s.get('demoVersion') == '3') return;
   final r = Random(42);
   final today = s.today;
   final db = s.db;
@@ -19,7 +20,7 @@ Future<void> fillDemo(Store s) async {
     for (final t in db.allTables) {
       if (t.actualTableName != 'categories') await db.customStatement('DELETE FROM "${t.actualTableName}"');
     }
-    for (final (k, v) in [('name', 'Naveen'), ('salaryPaise', 4500000), ('payday', 1), ('savingsPaise', 500000), ('onboarded', 1), ('demoVersion', 2)]) {
+    for (final (k, v) in [('name', 'Naveen'), ('salaryPaise', 4500000), ('payday', 1), ('savingsPaise', 500000), ('onboarded', 1), ('demoVersion', 3)]) {
       await s.set(k, v);
     }
     const plans = {Cat.fuel: 3500, Cat.food: 5000, Cat.tea: 1500, Cat.groceries: 5500, Cat.vehicle: 5000, Cat.travel: 1500, Cat.shopping: 3000, Cat.bills: 1800, Cat.subscriptions: 700, Cat.health: 1000, Cat.fun: 1500, Cat.family: 3000};
@@ -73,6 +74,10 @@ Future<void> fillDemo(Store s) async {
       await pay(d, 12, rand(200, 500), Cat.food, 'Hill Top Cafe', town);
       await pay(d, 15, rand(100, 300), Cat.travel, 'Ferry point', town);
     }
+    // Three friends still owe their part of a dinner and a film.
+    final bills = [for (final t in (await s.read()).txs) if (t.type == 'expense' && t.categoryId == Cat.food && t.amountPaise >= 25000 && t.day < today) t];
+    await s.lend(bills[0].id, {'Rahul': bills[0].amountPaise ~/ 3, 'Anu': bills[0].amountPaise ~/ 3});
+    await s.lend(bills[1].id, {'Rahul': bills[1].amountPaise ~/ 4, 'Vishnu': bills[1].amountPaise ~/ 4});
     if (s.now().hour >= 10) {
       await s.add(Draft(paise: 24000, merchant: 'VM TRADERS', at: at(today, 9, 5), source: 'demo', ask: true));
     }

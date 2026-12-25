@@ -2,7 +2,7 @@
 
 Android-only Flutter expense tracker for one user. Full specification: `docs/SPEC.md`. Re-read the relevant section before each phase. Record small decisions in `docs/DECISIONS.md`.
 
-**Current phase: all 9 are built. What remains is the check on Naveen's own phone.**
+**Current phase: all 9 are built, plus five additions (price check, boats, diary, past days, focus). What remains is the check on Naveen's own phone.**
 
 Working rules: reply in simple English; no Anthropic or Claude co-author line in commit messages; never claim something works unless it was run; ask only about things that are costly to change or affect data or privacy; no hidden simplifications.
 

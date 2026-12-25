@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -30,6 +32,9 @@ import '../add/more_sheet.dart';
 import '../ai/ask_page.dart';
 import '../ai/bill_sheet.dart';
 import '../ai/speak_sheet.dart';
+import '../boats/boats_page.dart';
+import '../boats/lend_sheet.dart';
+import '../buy/buy_page.dart';
 import '../capture/capture_page.dart';
 import '../../core/whereabouts.dart';
 import '../den/den_scene.dart';
@@ -44,8 +49,10 @@ import '../settings/commitment_page.dart';
 import '../settings/settings_page.dart';
 import '../timeline/edit.dart';
 import '../timeline/eggs.dart';
+import '../time/time_layer.dart';
 import '../timeline/timeline.dart';
 import '../tuck/tuck_page.dart';
+import '../world/focus.dart';
 import '../world/stage.dart';
 import '../world/world.dart';
 import 'nav_bar.dart';
@@ -108,7 +115,76 @@ class ShellState extends ConsumerState<Shell> with WidgetsBindingObserver {
   // What the add sheet already knows besides the amount.
   Draft _draft = const Draft(paise: 0);
   bool _split = false;
+  bool _lend = false;
   int? _focus;
+
+  // The creature that stepped forward, and where from.
+  final _scenery = GlobalKey(), _near = GlobalKey<FocusLayerState>();
+  ({int id, Rect from})? _held;
+
+  // Past days. The World sleeps while they cover it.
+  final _time = GlobalKey<TimeLayerState>();
+  bool _away = false, _covered = false;
+
+  // Two fingers anywhere on the World. They are followed outside the usual
+  // gestures, so nothing on the island can take them.
+  final _fingers = <int, Offset>{};
+  double? _span;
+  bool _pinched = false;
+
+  double _apart() {
+    final p = _fingers.values.toList();
+    return (p[0] - p[1]).distance;
+  }
+
+  void _down(PointerDownEvent e) {
+    if (_fingers.isEmpty) _pinched = false;
+    _fingers[e.pointer] = e.localPosition;
+    if (_fingers.length != 2 || _place != Place.world || _adding || _held != null) return;
+    _span = math.max(40, _apart());
+    if (_away) _begin();
+  }
+
+  void _begin() {
+    _pinched = true;
+    final p = _fingers.values.toList();
+    _time.currentState?.pinchStart((p[0] + p[1]) / 2);
+  }
+
+  void _move(PointerMoveEvent e) {
+    if (!_fingers.containsKey(e.pointer)) return;
+    _fingers[e.pointer] = e.localPosition;
+    final span = _span;
+    if (span == null || _fingers.length < 2) return;
+    final scale = math.max(20, _apart()) / span;
+    if (!_away) {
+      // The World itself only shrinks.
+      if (scale > .94) return;
+      _span = _apart();
+      for (final b in _troupe.bodies.values) {
+        b.held = false;
+      }
+      setState(() => _away = true);
+      WidgetsBinding.instance.addPostFrameCallback((_) => _span == null ? _time.currentState?.go(1) : _begin());
+      return;
+    }
+    _time.currentState?.pinch(scale);
+  }
+
+  void _up(PointerEvent e) {
+    _fingers.remove(e.pointer);
+    if (_fingers.length < 2 && _span != null) {
+      _span = null;
+      if (_away) _time.currentState?.pinchEnd();
+    }
+  }
+
+  void _travel(int level) {
+    setState(() => _away = true);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _time.currentState?.go(level));
+  }
+
+  void _return() => setState(() => _away = _covered = false);
   List<Critter> _critters = const [];
 
   @override
@@ -259,7 +335,7 @@ class ShellState extends ConsumerState<Shell> with WidgetsBindingObserver {
     _undoTimer?.cancel();
     setState(() {
       _draft = draft ?? const Draft(paise: 0);
-      _split = false;
+      _split = _lend = false;
       _focus = _draft.categoryId;
       _order(ref.read(ledgerProvider).requireValue);
       _adding = true;
@@ -269,12 +345,16 @@ class ShellState extends ConsumerState<Shell> with WidgetsBindingObserver {
 
   Future<void> _fed(Critter who, int paise) async {
     _undoTimer?.cancel();
-    final split = _split;
+    final split = _split, lend = _lend;
     final id = await ref.store.add(_draft.copyWith(paise: paise, categoryId: who.categoryId));
     if (id != null) unawaited(_locate(id, _draft));
     if (!mounted || id == null) return;
-    setState(() => _undo = split ? null : _Fed(id, who, paise));
-    if (split) {
+    setState(() => _undo = split || lend ? null : _Fed(id, who, paise));
+    if (lend) {
+      _sheet.currentState?.close();
+      await openLend(context, id);
+      if (split && mounted) await openEdit(context, id, split: true);
+    } else if (split) {
       _sheet.currentState?.close();
       await openEdit(context, id, split: true);
     } else if (!_adding) {
@@ -313,11 +393,12 @@ class ShellState extends ConsumerState<Shell> with WidgetsBindingObserver {
   }
 
   Future<void> _more() async {
-    final r = await showPaper<MoreResult>(context, (_) => MoreSheet(_draft, split: _split));
+    final r = await showPaper<MoreResult>(context, (_) => MoreSheet(_draft, split: _split, lend: _lend));
     if (r == null || !mounted) return;
     setState(() {
       _draft = r.draft;
       _split = r.split;
+      _lend = r.lend;
       _focus = r.draft.categoryId;
       _order(ref.read(ledgerProvider).requireValue);
     });
@@ -395,11 +476,17 @@ class ShellState extends ConsumerState<Shell> with WidgetsBindingObserver {
       if (_draft.merchant.isNotEmpty) _draft.merchant else if (_draft.note.isNotEmpty) _draft.note,
       if (at != null) shortDate(at),
       if (_split) 'Split',
+      if (_lend) 'With friends',
     ];
     return words.isEmpty ? null : words.join(' · ');
   }
 
   // -------------------------------------------------------------- building
+
+  Future<void> _buy([int price = 0]) async {
+    final paid = await Navigator.push(context, MaterialPageRoute<int>(builder: (_) => BuyPage(price: price)));
+    if (paid != null && mounted) openAdd(Draft(paise: paid));
+  }
 
   void _push(Widget page) => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => page));
 
@@ -414,6 +501,11 @@ class ShellState extends ConsumerState<Shell> with WidgetsBindingObserver {
       onTuck: () => _push(const TuckPage()),
       onAsk: () => _push(const AskPage()),
       onOpen: (t) => openEdit(context, t.id),
+      onBoats: () => _push(const BoatsPage()),
+      onBuy: _buy,
+      onPast: () => _travel(1),
+      focused: _held?.id,
+      onFocus: (id, from) => setState(() => _held = id == null ? null : (id: id, from: from)),
       badge: ref.watch(captureProvider).value?.paused(ref.read(ledgerProvider).requireValue, DateTime.now()) ?? false
           ? Padding(
               padding: const EdgeInsets.only(top: 8),
@@ -452,8 +544,10 @@ class ShellState extends ConsumerState<Shell> with WidgetsBindingObserver {
     final bottom = pad.bottom + 14;
     final quiet = hour >= 17 && l.spent(l.between(today, today)) == 0 && l.txs.isNotEmpty;
     return PopScope(
-      canPop: !_adding && _place == Place.world,
+      canPop: !_adding && _held == null && !_away && _place == Place.world,
       onPopInvokedWithResult: (done, _) {
+        if (!done && _held != null) return _near.currentState?.close();
+        if (!done && !_adding && _away) return _time.currentState?.back();
         if (done || (!_adding && _place == Place.flow && FlowScene.deep)) return;
         _adding ? _sheet.currentState?.close() : setState(() => _place = Place.world);
       },
@@ -464,27 +558,67 @@ class ShellState extends ConsumerState<Shell> with WidgetsBindingObserver {
               // The world rests while the sheet is in front.
               Positioned.fill(
                 child: TickerMode(
-                  enabled: !_adding,
+                  enabled: !_adding && _held == null,
                   child: ExcludeSemantics(
-                    excluding: _adding,
-                    child: Stack(
+                    excluding: _adding || _held != null,
+                    child: RepaintBoundary(
+                      key: _scenery,
+                      child: Stack(
                       children: [
                         Positioned.fill(
-                          child: GestureDetector(
+                          child: Listener(
                             behavior: HitTestBehavior.translucent,
-                            onVerticalDragEnd: _place != Place.world
-                                ? null
-                                : (d) => (d.primaryVelocity ?? 0) < -500 ? openTimeline(context) : null,
-                            child: Stage(place: _place, sky: SkyMood(hour, weatherOf(l, safe, today), glow: quiet), builder: _scene),
+                            onPointerDown: _down,
+                            onPointerMove: _move,
+                            onPointerUp: _up,
+                            onPointerCancel: _up,
+                            child: Stack(
+                              children: [
+                                Positioned.fill(
+                                  child: Offstage(
+                                    offstage: _covered,
+                                    child: TickerMode(
+                                      enabled: !_covered,
+                                      child: ExcludeSemantics(
+                                        excluding: _away,
+                                        child: GestureDetector(
+                                          behavior: HitTestBehavior.translucent,
+                                          onVerticalDragEnd: _place != Place.world
+                                              ? null
+                                              : (d) => !_pinched && (d.primaryVelocity ?? 0) < -500 ? openTimeline(context) : null,
+                                          child: Stage(place: _place, sky: SkyMood(hour, weatherOf(l, safe, today), glow: quiet), builder: _scene),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                if (_away)
+                                  Positioned.fill(
+                                    child: TimeLayer(
+                                      key: _time,
+                                      island: WorldScene.islandIn(box.biggest),
+                                      onClosed: _return,
+                                      onCovered: (v) => setState(() => _covered = v),
+                                    ),
+                                  ),
+                              ],
+                            ),
                           ),
                         ),
                         Positioned(
                           left: 16,
                           right: 16,
                           bottom: bottom,
-                          child: NavBar(place: _place, mascot: _mascot, onPlace: (p) => setState(() => _place = p), onAdd: openAdd),
+                          child: NavBar(place: _place, mascot: _mascot, onPlace: (p) {
+                            if (_away && p == Place.world) return _time.currentState?.home();
+                            setState(() {
+                              _place = p;
+                              _away = _covered = false;
+                            });
+                          }, onAdd: openAdd),
                         ),
                       ],
+                    ),
                     ),
                   ),
                 ),
@@ -504,6 +638,21 @@ class ShellState extends ConsumerState<Shell> with WidgetsBindingObserver {
                   ),
                 ),
               ),
+              if (_held case final h?)
+                Positioned.fill(
+                  child: FocusLayer(
+                    key: _near,
+                    id: h.id,
+                    actor: _troupe.of(Critter.of(l.category(h.id)!)),
+                    from: h.from,
+                    scene: () => _scenery.currentContext?.findRenderObject() as RenderRepaintBoundary?,
+                    onClosed: () => setState(() => _held = null),
+                    onFeed: () {
+                      setState(() => _held = null);
+                      openAdd(Draft(paise: 0, categoryId: h.id));
+                    },
+                  ),
+                ),
               if (_adding)
                 Positioned.fill(
                   child: AddOverlay(

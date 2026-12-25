@@ -13,18 +13,20 @@ import '../timeline/pickers.dart';
 import '../timeline/timeline.dart' show critterFor;
 
 class MoreResult {
-  const MoreResult(this.draft, {this.split = false});
+  const MoreResult(this.draft, {this.split = false, this.lend = false});
 
   final Draft draft;
   final bool split;
+  final bool lend;
 }
 
 /// The less common details: date, note, place, split, income, return, repeat.
 class MoreSheet extends ConsumerStatefulWidget {
-  const MoreSheet(this.draft, {super.key, this.split = false});
+  const MoreSheet(this.draft, {super.key, this.split = false, this.lend = false});
 
   final Draft draft;
   final bool split;
+  final bool lend;
 
   @override
   ConsumerState<MoreSheet> createState() => _MoreSheetState();
@@ -34,6 +36,7 @@ class _MoreSheetState extends ConsumerState<MoreSheet> {
   late Draft _d = widget.draft;
   late int? _place = widget.draft.placeId;
   late bool _split = widget.split;
+  late bool _lend = widget.lend;
   late final _who = TextEditingController(text: widget.draft.merchant);
   late final _note = TextEditingController(text: widget.draft.note);
 
@@ -83,6 +86,7 @@ class _MoreSheetState extends ConsumerState<MoreSheet> {
         Field('Shop or person', controller: _who),
         Field('Note', controller: _note),
         if (_d.type != 'income') Toggle('Split after adding', on: _split, onChanged: (v) => setState(() => _split = v)),
+        if (_d.type == 'expense') Toggle('Friends owe me a part', on: _lend, onChanged: (v) => setState(() => _lend = v)),
         if (again.isNotEmpty) ...[
           Padding(padding: const EdgeInsets.only(top: 6, bottom: 6), child: Text('Again', style: Type.body(14, color: Tint.inkSoft, weight: 800))),
           Row(
@@ -106,7 +110,7 @@ class _MoreSheetState extends ConsumerState<MoreSheet> {
           ),
         ],
         const SizedBox(height: 14),
-        ToyButton('Done', onTap: () => Navigator.pop(context, MoreResult(_result, split: _split))),
+        ToyButton('Done', onTap: () => Navigator.pop(context, MoreResult(_result, split: _split, lend: _lend && _d.type == 'expense'))),
       ],
     );
   }

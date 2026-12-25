@@ -21,6 +21,9 @@ import '../../engine/ledger.dart';
 import '../../engine/safe.dart';
 import '../../engine/seasons.dart';
 import '../settings/festivals_page.dart' show seasonsProvider;
+import '../../engine/friends.dart';
+import '../boats/boat_view.dart';
+import 'bubble.dart';
 import 'stage.dart';
 import 'water.dart';
 
@@ -94,7 +97,13 @@ class Body {
 }
 
 class WorldScene extends ConsumerStatefulWidget {
-  const WorldScene({super.key, required this.size, required this.clock, required this.troupe, required this.onPull, required this.onSettings, required this.onEggs, required this.onTuck, required this.onAsk, required this.onOpen, this.onGoal, this.badge});
+  const WorldScene({super.key, required this.size, required this.clock, required this.troupe, required this.onPull, required this.onSettings, required this.onEggs, required this.onTuck, required this.onAsk, required this.onOpen, required this.onFocus, required this.onBoats, required this.onBuy, required this.onPast, this.focused, this.onGoal, this.badge});
+
+  /// Where the island stands, so other views can grow out of it.
+  static Rect islandIn(Size s) {
+    final w = math.min(s.width * 1.3, 760.0), h = w * 1240 / 1440;
+    return Rect.fromLTWH((s.width - w) / 2, s.height * .53 - h * .5, w, h);
+  }
 
   final Size size;
   final StageClock clock;
@@ -105,6 +114,15 @@ class WorldScene extends ConsumerStatefulWidget {
   final VoidCallback onTuck;
   final VoidCallback onAsk;
   final ValueChanged<Tx> onOpen;
+  /// A creature was held: show it up close, from where it stands. Null means
+  /// it was carried instead.
+  final void Function(int? id, Rect from) onFocus;
+
+  /// The one that stepped forward, so it is missing here.
+  final int? focused;
+  final VoidCallback onBoats;
+  final VoidCallback onBuy;
+  final VoidCallback onPast;
   final VoidCallback? onGoal;
 
   /// "Capture paused" and similar, shown under the number.
@@ -167,11 +185,12 @@ class _WorldSceneState extends ConsumerState<WorldScene> {
 
   void _measure() {
     final s = widget.size;
-    _w = math.min(s.width * 1.3, 760.0);
-    _h = _w * 1240 / 1440;
+    final r = WorldScene.islandIn(s);
+    _w = r.width;
+    _h = r.height;
     _unit = _w / _across;
-    _left = (s.width - _w) / 2;
-    _top = s.height * .53 - _h * .5;
+    _left = r.left;
+    _top = r.top;
   }
 
   Offset _ground(_Spot p) => Offset(
@@ -254,7 +273,8 @@ class _WorldSceneState extends ConsumerState<WorldScene> {
         if (party != null && party != 'xtree') _festive(party, const _Spot(0, -2.2, -.05), const {'pookalam': .22, 'crescent': .11}[party] ?? .15),
         if (egg > 0) _egg(egg),
         water(true),
-        if (l.rewards.any((r) => r.placed && r.item == 'boat')) _boat(),
+        if (l.rewards.any((r) => r.placed && r.item == 'boat') && boatsOf(l).length < 3) _boat(),
+        ..._friends(boatsOf(l)),
         if (weather != Weather.rain && (seasons?.monsoon(today) ?? false))
           Positioned.fill(child: IgnorePointer(child: CustomPaint(painter: RainPainter(() => widget.clock.time, widget.clock, passing: true)))),
         if (weather == Weather.rain)
@@ -265,7 +285,16 @@ class _WorldSceneState extends ConsumerState<WorldScene> {
           left: 0,
           right: 0,
           bottom: MediaQuery.paddingOf(context).bottom + 116,
-          child: Center(child: _Handle(onTap: widget.onPull, count: mine.length)),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              _Toy('isle_palm', 'Past days', widget.onPast),
+              const SizedBox(width: 14),
+              Flexible(child: _Handle(onTap: widget.onPull, count: mine.length)),
+              const SizedBox(width: 14),
+              _Toy('tag', 'Can I buy this?', widget.onBuy),
+            ],
+          ),
         ),
         _head(safe, l),
       ],
@@ -347,6 +376,12 @@ class _WorldSceneState extends ConsumerState<WorldScene> {
 
   // -------------------------------------------------------------- creatures
 
+  final _boxes = <int, GlobalKey>{};
+  Rect _boxOf(int id) {
+    final r = _boxes[id]!.currentContext!.findRenderObject()! as RenderBox;
+    return r.localToGlobal(Offset.zero) & r.size;
+  }
+
   Widget _creature(Ledger l, Category c, _Spot spot, {required bool awake, required bool animated, required bool night, required int spent}) {
     final who = Critter.of(c);
     final actor = widget.troupe.of(who);
@@ -400,9 +435,10 @@ class _WorldSceneState extends ConsumerState<WorldScene> {
         },
         child: Stack(
           clipBehavior: Clip.none,
+          key: _boxes[c.id] ??= GlobalKey(),
           children: [
             if (stage == Growth.legendary) Positioned.fill(child: CustomPaint(painter: _Halo(g))),
-            CreatureView(actor, size: box, shadow: who.color, tint: who.tint),
+            if (widget.focused == c.id) SizedBox.square(dimension: box) else CreatureView(actor, size: box, shadow: who.color, tint: who.tint),
             // Touch only the character, not the empty corners of its frame.
             Positioned.fill(
               left: box * .2,
@@ -413,6 +449,7 @@ class _WorldSceneState extends ConsumerState<WorldScene> {
                 button: true,
                 label: '${who.name}, ${who.label}, $moodWord',
                 onTap: poke,
+                onLongPress: () => widget.onFocus(c.id, _boxOf(c.id)),
                 child: GestureDetector(excludeFromSemantics: true, 
                   behavior: HitTestBehavior.opaque,
                   onTapDown: (_) => actor.press(),
@@ -421,15 +458,25 @@ class _WorldSceneState extends ConsumerState<WorldScene> {
                   onTap: poke,
                   onLongPressStart: (_) {
                     Feel.thud();
-                    actor.play('poke');
-                    body.held = true;
+                    actor
+                      ..release()
+                      ..play('happy');
+                    widget.onFocus(c.id, _boxOf(c.id));
                   },
+                  // Held still it steps forward; moved, it is carried.
                   onLongPressMoveUpdate: (d) {
+                    if (!body.held) {
+                      if (d.offsetFromOrigin.distance < 26) return;
+                      widget.onFocus(null, Rect.zero);
+                      actor.play('poke');
+                    }
                     body
+                      ..held = true
                       ..x = (d.offsetFromOrigin.dx).clamp(-widget.size.width * .4, widget.size.width * .4)
                       ..y = math.min(0, d.offsetFromOrigin.dy);
                   },
                   onLongPressEnd: (d) {
+                    if (!body.held) return;
                     body
                       ..held = false
                       ..vx = d.velocity.pixelsPerSecond.dx.clamp(-500, 500)
@@ -541,9 +588,37 @@ class _WorldSceneState extends ConsumerState<WorldScene> {
           ),
         );
 
+  /// Friends who owe something, out on the near water. The rest are on the
+  /// full sea.
+  List<Widget> _friends(List<Boat> boats) {
+    if (boats.isEmpty) return const [];
+    final w = _w * .185, y = math.max(_level.target, _top + _h * .84);
+    const spots = [(.78, .05), (.50, .12), (.24, .06)];
+    return [
+      for (final (i, b) in boats.take(3).indexed)
+        Positioned(
+          key: ValueKey('boat ${b.friend}'),
+          left: widget.size.width * spots[i].$1 - w / 2,
+          // On short screens they stay clear of the buttons below.
+          top: math.min(y + _w * spots[i].$2 - w * .62, widget.size.height - MediaQuery.paddingOf(context).bottom - 180 - w),
+          child: ListenableBuilder(
+            listenable: widget.clock,
+            builder: (_, child) {
+              final t = widget.clock.time;
+              return Transform.translate(
+                offset: Offset(7 * math.sin(t * .31 + i * 2), 3 * math.sin(t * 1.15 + i * 1.6)),
+                child: Transform.rotate(angle: .05 * math.sin(t * .9 + i * 2.2), alignment: const Alignment(0, .6), child: child),
+              );
+            },
+            child: Press(label: "${b.friend}'s boat, ${Money.format(b.left)}", onTap: widget.onBoats, child: BoatView(b.friend, width: w)),
+          ),
+        ),
+    ];
+  }
+
   Widget _egg(int count) {
     final at = _ground(const _Spot(-1.35, .25, .2));
-    const w = 74.0;
+    final w = math.min(74.0, _w * .138);
     return Positioned(
       left: at.dx - w / 2,
       top: at.dy - w * .92,
@@ -564,7 +639,7 @@ class _WorldSceneState extends ConsumerState<WorldScene> {
           child: Stack(
             clipBehavior: Clip.none,
             children: [
-              const SpriteFrame('egg', width: w),
+              SpriteFrame('egg', width: w),
               Positioned(
                 right: -4,
                 top: 2,
@@ -646,14 +721,14 @@ class _WorldSceneState extends ConsumerState<WorldScene> {
                     child: Padding(
                       padding: const EdgeInsets.symmetric(vertical: 6),
                       child: CustomPaint(
-                      painter: _BubblePainter(who.color),
+                      painter: BubblePainter(who.color),
                       child: Padding(
                         padding: const EdgeInsets.fromLTRB(16, 9, 16, 9),
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Text(
-                              '${t.type == 'income' ? '+' : ''}${Money.format(t.amountPaise)}',
+                              '${t.type == 'income' || t.type == 'refund' ? '+' : ''}${Money.format(t.amountPaise)}',
                               maxLines: 1,
                               textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.3),
                               style: Type.display(17),
@@ -691,6 +766,29 @@ class _Bob extends StatelessWidget {
   );
 }
 
+/// A small object on a white coin.
+class _Toy extends StatelessWidget {
+  const _Toy(this.sprite, this.label, this.onTap);
+
+  final String sprite;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Press(
+    label: label,
+    onTap: onTap,
+    depth: .1,
+    child: Container(
+      width: 54,
+      height: 54,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(color: Tint.paper.withValues(alpha: .92), shape: BoxShape.circle, boxShadow: softShadow),
+      child: SpriteFrame(sprite, width: 44),
+    ),
+  );
+}
+
 class _Handle extends StatelessWidget {
   const _Handle({required this.onTap, required this.count});
 
@@ -710,7 +808,7 @@ class _Handle extends StatelessWidget {
         children: [
           const Icon(Icons.keyboard_arrow_up_rounded, color: Tint.ink),
           const SizedBox(width: 4),
-          Text(count == 0 ? 'Payments' : '$count today', style: Type.body(14, weight: 800)),
+          Flexible(child: FittedBox(fit: BoxFit.scaleDown, child: Text(count == 0 ? 'Payments' : '$count today', style: Type.body(14, weight: 800)))),
         ],
       ),
     ),
@@ -756,37 +854,6 @@ class _Halo extends CustomPainter {
 
   @override
   bool shouldRepaint(_Halo old) => old.ground != ground;
-}
-
-class _BubblePainter extends CustomPainter {
-  _BubblePainter(this.color);
-
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final r = RRect.fromRectAndRadius(Offset.zero & size, Radius.circular(math.min(24, size.height / 2)));
-    canvas
-      ..drawRRect(
-        r.shift(const Offset(3, 6)),
-        Paint()
-          ..color = color.withValues(alpha: .28)
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 7),
-      )
-      ..drawRRect(
-        r,
-        Paint()
-          ..shader = RadialGradient(
-            center: const Alignment(-.4, -.8),
-            radius: 1.6,
-            colors: [Tint.paper, Color.lerp(color, Tint.paper, .62)!],
-          ).createShader(Offset.zero & size),
-      )
-      ..drawOval(Rect.fromLTWH(16, 5, 18, 6), Paint()..color = const Color(0xE6FFFFFF));
-  }
-
-  @override
-  bool shouldRepaint(_BubblePainter old) => old.color != color;
 }
 
 /// How the big number was made. Every line comes from the engine.

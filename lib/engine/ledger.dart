@@ -21,6 +21,8 @@ class Ledger {
     this.quiz = const [],
     this.reviews = const {},
     this.odometer = const [],
+    this.debts = const [],
+    this.debtPayments = const [],
     this.settings = const {},
   }) : merchants = {for (final m in merchants) m.id: m},
        places = {for (final p in places) p.id: p},
@@ -51,6 +53,8 @@ class Ledger {
   final List<QuizHistoryData> quiz;
   final Set<int> reviews;
   final List<OdometerData> odometer;
+  final List<Debt> debts;
+  final List<DebtPayment> debtPayments;
   final Map<String, String> settings;
   final Map<int, List<SplitItem>> _splits = {};
 

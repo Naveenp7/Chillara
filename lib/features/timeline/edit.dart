@@ -9,8 +9,10 @@ import '../../core/db/db.dart';
 import '../../core/money/money.dart';
 import '../../creatures/critter.dart';
 import '../../engine/day.dart';
+import '../../engine/friends.dart';
 import '../../engine/insights.dart';
 import '../../engine/ledger.dart';
+import '../boats/lend_sheet.dart';
 import 'pickers.dart';
 import 'timeline.dart';
 
@@ -59,6 +61,8 @@ class _EditPageState extends ConsumerState<EditPage> {
     final paise = _paise;
     if (paise == null || paise == 0) return setState(() => _error = 'Enter an amount');
     if (_splitting && _partSum > paise) return setState(() => _error = 'Parts are more than the total');
+    final lent = _l0.debts.isEmpty ? 0 : ref.read(ledgerProvider).requireValue.debts.where((d) => d.transactionId == _old.id).fold(0, (s, d) => s + d.amountPaise);
+    if (_type == 'expense' && lent > paise) return setState(() => _error = 'Friends owe more than this');
     setState(() => _busy = true);
     final store = ref.store;
     final spends = _type == 'expense' || _type == 'refund';
@@ -170,6 +174,15 @@ class _EditPageState extends ConsumerState<EditPage> {
                   );
                   if (c != null) setState(() => _commitment = c == 0 ? null : c);
                 }),
+              if (_type == 'expense' && _old.type == 'expense')
+                Line(
+                  'Friends owe me',
+                  value: switch (l.debts.where((d) => d.transactionId == _old.id && d.closedDay == null).fold(0, (s, d) => s + leftOf(l, d))) {
+                    0 => 'None',
+                    final v => Money.format(v),
+                  },
+                  onTap: () => openLend(context, _old.id),
+                ),
               if (spends) Toggle('Split', on: _splitting, onChanged: (v) => setState(() => _splitting = v)),
             ],
           ),

@@ -5,6 +5,7 @@ import 'package:drift/drift.dart';
 
 import '../engine/cycle.dart';
 import '../engine/day.dart';
+import '../engine/friends.dart';
 import '../engine/garage.dart';
 import '../engine/insights.dart';
 import '../engine/ledger.dart';
@@ -95,6 +96,8 @@ class Store {
       quiz: await db.select(db.quizHistory).get(),
       reviews: {for (final r in await db.select(db.reviews).get()) r.day},
       odometer: await db.select(db.odometer).get(),
+      debts: await db.select(db.debts).get(),
+      debtPayments: await db.select(db.debtPayments).get(),
       settings: {for (final s in await db.select(db.settings).get()) s.key: s.value},
     );
   });
@@ -219,6 +222,14 @@ class Store {
       await (db.delete(db.commitmentPayments)..where((p) => p.transactionId.equals(id))).go();
       if (t.commitmentId != null && t.type == 'expense') await _payCommitment(id, t.commitmentId!, t.amountPaise, t.day);
     }
+    if (t.type != old.type || t.amountPaise != old.amountPaise) {
+      // Money back from a friend: the same shares, with the new amount.
+      final back = await (db.select(db.debtPayments)..where((p) => p.transactionId.equals(id))).get();
+      if (back.isNotEmpty) {
+        await (db.delete(db.debtPayments)..where((p) => p.transactionId.equals(id))).go();
+        if (t.type == 'refund') await _allocate(id, [for (final p in back) p.debtId], t.amountPaise);
+      }
+    }
   });
 
   /// Answers a Mystery Egg or changes a category.
@@ -266,6 +277,8 @@ class Store {
   Future<void> undo(int id) => db.transaction(() async {
     await (db.delete(db.commitmentPayments)..where((p) => p.transactionId.equals(id))).go();
     await (db.delete(db.splitItems)..where((s) => s.transactionId.equals(id))).go();
+    await (db.delete(db.debtPayments)..where((p) => p.transactionId.equals(id))).go();
+    await (db.delete(db.debts)..where((d) => d.transactionId.equals(id))).go();
     await (db.delete(db.xpEvents)..where((x) => x.key.isIn(['log:$id', 'cat:$id']))).go();
     await (db.delete(db.transactions)..where((t) => t.id.equals(id))).go();
   });
@@ -313,7 +326,9 @@ class Store {
       for (final t in near) {
         if (!_byHand.contains(t.source)) continue;
         final m = t.merchantId == null ? null : await (db.select(db.merchants)..where((x) => x.id.equals(t.merchantId!))).getSingleOrNull();
-        if (similar(m?.name ?? '', c.payee)) old = t;
+        // A friend's bank name may look nothing like the name I use.
+        final friend = await (db.select(db.debtPayments)..where((p) => p.transactionId.equals(t.id))).get();
+        if (friend.isNotEmpty || similar(m?.name ?? '', c.payee)) old = t;
       }
     }
 
@@ -432,6 +447,74 @@ class Store {
       MerchantsCompanion(defaultPlaceId: Value(placeId), placeConfirmations: Value(m.defaultPlaceId == placeId ? m.placeConfirmations + 1 : 1)),
     );
   }
+
+  // -------------------------------------------------------------- friends
+
+  /// Who owes what for one payment. Replaces what was said before, except
+  /// shares that already brought money back.
+  Future<void> lend(int txId, Map<String, int> shares) => db.transaction(() async {
+    final t = (await tx(txId))!;
+    final old = await (db.select(db.debts)..where((d) => d.transactionId.equals(txId))).get();
+    final paid = {for (final p in await db.select(db.debtPayments).get()) p.debtId};
+    final kept = [for (final d in old) if (paid.contains(d.id) || d.closedDay != null) d];
+    final sum = shares.values.fold(0, (a, b) => a + b) + kept.fold(0, (a, d) => a + d.amountPaise);
+    if (sum > t.amountPaise || shares.entries.any((e) => e.value <= 0 || e.key.trim().isEmpty)) throw ArgumentError('shares exceed the amount');
+    for (final d in old) {
+      if (!kept.contains(d)) await (db.delete(db.debts)..where((x) => x.id.equals(d.id))).go();
+    }
+    for (final e in shares.entries) {
+      await db.into(db.debts).insert(DebtsCompanion.insert(friend: e.key.trim(), amountPaise: e.value, transactionId: txId, createdDay: t.day));
+    }
+  });
+
+  /// Money came back. It lowers the spending it belonged to, so it is a
+  /// return and not income. [txId] is an incoming payment that is already
+  /// here; without one, a new entry is made. Returns the entry.
+  Future<int> repay(String friend, List<int> debtIds, int paise, {int? txId}) => db.transaction(() async {
+    final l = await read();
+    final debts = [for (final id in debtIds) l.debts.firstWhere((d) => d.id == id)];
+    final left = debts.fold(0, (s, d) => s + leftOf(l, d));
+    if (paise <= 0 || paise > left) throw ArgumentError('more than is owed');
+    // Every creature gets its own share back.
+    final back = <int?, int>{};
+    var rest = paise;
+    for (final d in debts) {
+      final part = math.min(rest, leftOf(l, d));
+      if (part <= 0) continue;
+      final cat = l.txs.where((t) => t.id == d.transactionId).firstOrNull?.categoryId;
+      back[cat] = (back[cat] ?? 0) + part;
+      rest -= part;
+    }
+    final main = back.keys.firstWhere((k) => k != null, orElse: () => null);
+    final id = txId ?? (await add(Draft(paise: paise, type: 'refund', categoryId: main, merchant: friend)))!;
+    if (txId != null) await edit(id, TransactionsCompanion(type: const Value('refund'), categoryId: Value(main), status: const Value('done')));
+    await split(id, {for (final e in back.entries) if (e.key != null && e.key != main) e.key!: e.value});
+    await _allocate(id, debtIds, paise);
+    return id;
+  });
+
+  Future<void> _allocate(int txId, List<int> debtIds, int paise) async {
+    final l = await read();
+    var rest = paise;
+    for (final id in debtIds) {
+      final d = l.debts.where((d) => d.id == id).firstOrNull;
+      final part = d == null ? 0 : math.min(rest, leftOf(l, d));
+      if (part <= 0) continue;
+      await db.into(db.debtPayments).insert(DebtPaymentsCompanion.insert(debtId: id, transactionId: txId, amountPaise: part));
+      rest -= part;
+    }
+  }
+
+  /// Takes back [repay]. An entry that was here before becomes income again.
+  Future<void> unpay(int txId, {required bool wasHere}) => db.transaction(() async {
+    if (!wasHere) return undo(txId);
+    await (db.delete(db.splitItems)..where((s) => s.transactionId.equals(txId))).go();
+    await edit(txId, const TransactionsCompanion(type: Value('income'), categoryId: Value(null)));
+  });
+
+  /// Stops asking for it, or starts again.
+  Future<void> letGo(List<int> debtIds, {bool back = false}) =>
+      (db.update(db.debts)..where((d) => d.id.isIn(debtIds))).write(DebtsCompanion(closedDay: Value(back ? null : today)));
 
   // ----------------------------------------------------------- commitments
 

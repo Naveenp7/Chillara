@@ -37,6 +37,46 @@ void main() {
     h.dispose();
   });
 
+  testWidgets('focus, price, boats, diary and past days', (t) async {
+    final h = t.ensureSemantics();
+    await launch(t, size: const Size(360, 740), before: fillDemo);
+    Future<void> back() async {
+      await t.binding.handlePopRoute();
+      await settle(t, 1200);
+    }
+
+    await t.longPress(find.bySemanticsLabel(RegExp('^Biri,')));
+    await settle(t, 1600);
+    await audit(t, 'Focus');
+    await back();
+    await t.tap(find.bySemanticsLabel('Can I buy this?'));
+    await settle(t, 900);
+    await audit(t, 'Price');
+    await back();
+    await t.tap(find.bySemanticsLabel(RegExp("'s boat")).first);
+    await settle(t, 900);
+    await audit(t, 'Boats');
+    await t.tap(find.bySemanticsLabel(RegExp(' owes ')).first);
+    await settle(t, 900);
+    await audit(t, 'One boat');
+    await back();
+    await back();
+    await t.tap(find.bySemanticsLabel('Past days'));
+    await settle(t, 1600);
+    await audit(t, 'Week');
+    await t.tap(find.text('Month'));
+    await settle(t, 1600);
+    await audit(t, 'Month');
+    await back();
+    await t.tap(find.bySemanticsLabel('Den'));
+    await settle(t, 1600);
+    await t.tap(find.bySemanticsLabel(RegExp('^Diary')));
+    await settle(t, 1600);
+    await audit(t, 'Diary');
+    expect(wrong.join('\n'), '');
+    h.dispose();
+  });
+
   testWidgets('adding', (t) async {
     final h = t.ensureSemantics();
     await launch(t, size: const Size(360, 740), before: fillDemo);

@@ -128,10 +128,14 @@ class _ToyButtonState extends State<ToyButton> {
                 if (on && !_down) BoxShadow(color: face.withValues(alpha: .35), blurRadius: 18, offset: const Offset(3, 12)),
               ],
             ),
-            child: Text(
-              widget.busy ? 'One moment' : widget.text,
-              textAlign: TextAlign.center,
-              style: Type.body(17, weight: 800, color: on ? widget.ink : Tint.inkSoft),
+            child: Center(
+              widthFactor: 1,
+              heightFactor: 1,
+              child: Text(
+                widget.busy ? 'One moment' : widget.text,
+                textAlign: TextAlign.center,
+                style: Type.body(17, weight: 800, color: on ? widget.ink : Tint.inkSoft),
+              ),
             ),
           ),
         ),

@@ -86,3 +86,14 @@
 - **Location uses Android's own service.** Google's one put a dialog over the app while saving an expense.
 - **"I have a backup"** is on the first onboarding page, so a new phone needs no setup before restoring.
 - **Touch targets and labels** are checked by a test on every main screen.
+
+## After phase 9: five additions (December 2026)
+
+- **Can I buy this?** compares "safe each day from tomorrow" before and after the price, assuming nothing else is spent today. A test checks that it equals what the World will show tomorrow. The dream line is the price divided by the planned saving per day, rounded up. It never says no.
+- **Friends' boats.** The full bill counts as spending until money comes back. Money back is a *return* in the same creature, not income. What is left is always worked out from payments that still exist, so undo and delete bring a boat back. One boat per friend, any number of bills. An equal split leaves the odd paisa with me.
+- **A bank credit that equals a boat is only suggested**, never linked by itself. If it was marked by hand first, the bank message joins that entry, so it counts once.
+- **Database version 2** adds the tables `debts` and `debt_payments`. Older data and older backups open as before.
+- **Diary.** One line per creature per finished week (Monday to Sunday), written by rules from real payments, without AI. A creature nobody visited had a nap.
+- **Focus.** Holding a creature brings it forward; holding and moving still carries it. The blur is made once into a picture, because a live blur is too slow.
+- **Past days.** Pinching goes World, week, month; the island button and Day, Week, Month do the same without a pinch. Months here are calendar months, not salary cycles. Days not recorded yet are pale and are never called rest days.
+- **Installing.** Play Protect in India blocks apps that can read SMS or notifications when the APK is opened from a file manager, browser or chat. Install over USB. Play Protect stays on.

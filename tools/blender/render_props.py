@@ -290,8 +290,168 @@ def cloud(seed):
     return make
 
 
+# ------------------------------------------------ time travel, boats, diary
+
+def _isle(seed):
+    """The green pillow every tiny island is made of. Top of the grass is z 0."""
+    s = reset(460, 4.4, (0, 0, .42), 17)
+    s.eevee.taa_render_samples = 64
+    r = empty("r")
+    q = [random.Random(seed).uniform(0, TAU) for _ in range(3)]
+    def f(k):
+        def g(x, y, z):
+            a = math.atan2(y, x)
+            m = 1 + k * (math.sin(3 * a + q[0]) + .5 * math.sin(5 * a + q[1]))
+            return x * m, y * m, z * (1 + 2 * k * math.sin(4 * x + q[2]))
+        return g
+    def flat(x, y, z):
+        x, y, z = f(.022)(x, y, z)
+        return x, y, min(.30, z)
+    soil, soil2 = clay("soil", "#D06A47", rough=.8, coat=0, bump=.2), clay("soil2", "#B9533A", rough=.8, coat=0, bump=.2)
+    ball("s1", 1, r, soil, (0, 0, -.56), (1.66, 1.42, .44), seg=72, shape=f(.03))
+    ball("s2", 1, r, soil2, (.05, 0, -.72), (1.02, .86, .46), seg=64, shape=f(.06))
+    ball("s3", 1, r, soil, (-.05, 0, -1.02), (.46, .4, .32), seg=48, shape=f(.07))
+    ball("sand", 1, r, clay("sand", "#F6DDAE", rough=.8, coat=0), (0, 0, -.18), (1.88, 1.62, .17), seg=72, shape=f(.02))
+    ball("grass", 1, r, clay("grass", "#93D36B", rough=.75, coat=0, bump=.12), (0, .06, -.09), (1.70, 1.44, .30), seg=72, shape=flat)
+    return r
+
+
+def _bloom(r, x, y, col="#FF5E7D", k=1.0):
+    tuft, pet, mid = clay("tuft", "#5FB74C", rough=.6), clay("pet", col), clay("mid", "#FFD34D")
+    tube("st", [(x, y, -.05), (x, y, .1 * k), (x, y, .24 * k)], [.028] * 3, r, tuft)
+    for i in range(5):
+        a = TAU * i / 5
+        ball("p", .10 * k, r, pet, (x + .10 * k * math.cos(a), y - .03, .30 * k + .10 * k * math.sin(a)), (1, .4, 1), seg=18)
+    ball("m", .062 * k, r, mid, (x, y - .08, .30 * k), seg=14)
+
+
+def isle_palm():
+    r = _isle(3)
+    palm(r, (.86, .52, 0), 1.75, .32, .80, 4)
+    ball("rock", .20, r, clay("peb", "#E9D9C6", rough=.7), (-1.16, .34, .02), (1.3, 1, .8), seg=28)
+    ball("rock", .12, r, clay("peb", "#D9C6B2", rough=.7), (-.88, .22, .02), (1.2, 1, .8), seg=24)
+    _bloom(r, -1.2, -.42)
+    return lambda t: None
+
+
+def isle_hut():
+    r = _isle(8)
+    h = empty("hut", r, (.72, .62, 0))
+    h.rotation_euler = (0, 0, -.35)
+    ball("wall", 1, h, clay("w", "#FFF1D6", rough=.7), (0, 0, 0), (.44, .40, .62), seg=48, shape=lambda x, y, z: (x, y, max(0, min(.8, z))))
+    lathe("roof", [(0, 1.10), (.10, 1.02), (.62, .46), (.66, .38), (.56, .40), (0, .60)], h, clay("rf", "#CC5F42", rough=.75, bump=.2), seg=48)
+    solid("door", [(-.13, 0), (.13, 0), (.13, .26), (.07, .34), (-.07, .34), (-.13, .26)], .05, h, clay("d", "#7A3B22", rough=.6), .02, (-.02, -.41, .0))
+    ball("bush", .26, r, clay("b", "#5FB74C", rough=.8, bump=.25), (-1.02, .5, .06), (1.15, 1, .85), seg=32)
+    ball("bush", .18, r, clay("b2", "#79CB55", rough=.8, bump=.25), (-1.30, .30, .02), (1.1, 1, .85), seg=28)
+    _bloom(r, 1.28, -.36, "#FFB81C")
+    return lambda t: None
+
+
+def isle_flower():
+    r = _isle(14)
+    trunk, leaf = clay("t", "#A9704A", rough=.7), clay("l", "#FF9DB4", rough=.85, bump=.3)
+    leaf2 = clay("l2", "#FF7F9E", rough=.85, bump=.3)
+    tube("tr", [(.78, .55, -.05), (.74, .55, .35), (.84, .55, .82)], [.13, .09, .07], r, trunk)
+    for x, z, q, m in ((.84, 1.18, .46, leaf), (.46, 1.0, .32, leaf2), (1.18, .98, .33, leaf2), (.62, 1.42, .28, leaf), (1.05, 1.40, .26, leaf)):
+        ball("cr", q, r, m, (x, .55, z), (1, .9, .92), seg=40)
+    for x, y, c in ((-1.18, .26, "#FF5E7D"), (-.92, .58, "#FFB81C"), (-1.36, -.16, "#8A7BD1")):
+        _bloom(r, x, y, c, .95)
+    return lambda t: None
+
+
+def _sailer(sail):
+    """Hull and sail are separate pictures, so a sail can take any colour."""
+    s = reset(420, 3.6, (0, 0, 1.18), 12)
+    s.eevee.taa_render_samples = 64
+    r = empty("r")
+    r.rotation_euler = (0, 0, -.22)
+    if sail:
+        v, f, S = [], [], 22
+        for i in range(S + 1):
+            u = i / S
+            for j in range(S + 1):
+                w = j / S
+                # Fuller at the foot, narrow at the top, bellied by the wind.
+                half = .98 * (1 - u) ** .62 * (1 - .10 * u) + .05
+                x = -.10 + (w * 2 - 1) * half + .10 * u
+                v.append((x, -.10 - .34 * math.sin(math.pi * w) * math.sin(math.pi * (.12 + .80 * u)), .86 + 1.62 * u))
+        for i in range(S):
+            for j in range(S):
+                b = i * (S + 1) + j
+                f.append((b, b + 1, b + S + 2, b + S + 1))
+        o = link(mesh_obj("sail", v, f), r, clay("c", "#FFFFFF", rough=.7, coat=.1, sss=.1, bump=.06, emit=.06))
+        m = o.modifiers.new("t", "SOLIDIFY"); m.thickness = .06
+        m = o.modifiers.new("b", "BEVEL"); m.width = .025; m.segments = 3
+        return lambda t: None
+    v, f, S, K = [], [], 28, 12
+    for i in range(S + 1):
+        u = i / S * 2 - 1
+        w = .46 * (1 - abs(u) ** 2.6) + .02
+        lift = .62 * abs(u) ** 3
+        for j in range(K + 1):
+            a = math.pi * j / K
+            v.append((u * 1.42, w * math.cos(a), .46 + lift - .44 * math.sin(a) * (1 - .5 * u * u)))
+    for i in range(S):
+        for j in range(K):
+            b = i * (K + 1) + j
+            f.append((b, b + 1, b + K + 2, b + K + 1))
+    o = link(mesh_obj("hull", v, f), r, clay("w", "#B9703F", rough=.55))
+    m = o.modifiers.new("t", "SOLIDIFY"); m.thickness = .09
+    rail = clay("rail", "#FFE2A8", rough=.5)
+    for sd in (-1, 1):
+        pts = [((i / 8 * 2 - 1) * 1.42, sd * (.47 * (1 - abs(i / 8 * 2 - 1) ** 2.6) + .02), .48 + .62 * abs(i / 8 * 2 - 1) ** 3) for i in range(9)]
+        tube("rail", pts, [.05] * 9, r, rail)
+    for x in (-.62, .62):
+        solid("seat", [(-.13, 0), (.13, 0), (.13, .06), (-.13, .06)], .74, r, clay("s", "#E9B877"), .02, (x, 0, .36))
+    tube("mast", [(0, .05, .12), (0, .05, 1.4), (0, .05, 2.62)], [.062, .052, .04], r, clay("mast", "#8A5230", rough=.6))
+    ball("knob", .085, r, clay("k", "#FFB81C", metal=.3, rough=.3), (0, .05, 2.66), seg=24)
+    return lambda t: None
+
+
+def tag():
+    """A price tag on a string: can I buy this?"""
+    reset(330, 2.9, (0, 0, 1.2), 9)
+    r = empty("r", None, (0, 0, .05))
+    r.rotation_euler = (0, .20, -.38)
+    o = [(-.66, .10), (-.56, 0), (.56, 0), (.66, .10), (.66, 1.18), (.22, 1.72), (-.22, 1.72), (-.66, 1.18)]
+    solid("tag", o, .20, r, clay("t", "#FF7A59", coat=.6), .07)
+    solid("face", [(-.46, .16), (.46, .16), (.46, 1.06), (-.46, 1.06)], .24, r, clay("f", "#FFF6E6"), .05)
+    lathe("ring", [(.10, -.15), (.17, -.15), (.17, .15), (.10, .15), (.10, -.15)], r, clay("g", "#FFC93C", metal=.4, rough=.3), (0, -.10, 1.40), (math.pi / 2, 0, 0), seg=40)
+    text("q", "?", 1.0, .12, r, clay("q", "#1F2A37"), (0, -.16, .60))
+    tube("str", [(0, -.16, 1.40), (.10, -.24, 1.82), (.34, -.1, 2.14), (.52, .1, 2.38)], [.034] * 4, r, clay("st", "#7A3B22"))
+    return lambda t: None
+
+
+def diary():
+    reset(400, 3.3, (0, 0, 1.12), 13)
+    r = empty("r")
+    r.rotation_euler = (0, 0, -.42)
+    b = empty("b", r)
+    b.rotation_euler = (-.16, 0, 0)
+    box = lambda w, h, x=0, z=0: [(x - w / 2, z), (x + w / 2, z), (x + w / 2, z + h), (x - w / 2, z + h)]
+    cover = clay("c", "#7C5CC4", coat=.5)
+    solid("back", box(1.62, 2.02), .06, b, cover, .05, (0, .24, .02))
+    solid("pages", box(1.50, 1.86, .02), .32, b, clay("p", "#FFF6E6", rough=.8, coat=0), .03, (0, .04, .10))
+    solid("front", box(1.62, 2.02), .06, b, cover, .05, (0, -.20, .02))
+    tube("spine", [(-.82, .02, .02), (-.82, .02, 1.0), (-.82, .02, 2.04)], [.25] * 3, b, clay("sp", "#6546AC", coat=.5), scale=(.5, 1, 1))
+    heart = []
+    for i in range(48):
+        a = TAU * i / 48
+        heart.append((.030 * 16 * math.sin(a) ** 3 * .8, .030 * (13 * math.cos(a) - 5 * math.cos(2 * a) - 2 * math.cos(3 * a) - math.cos(4 * a)) * .8))
+    solid("heart", heart, .08, b, clay("h", "#FFB81C", coat=.6), .012, (.06, -.30, 1.16))
+    solid("mark", [(-.10, 0), (0, .10), (.10, 0), (.10, .62), (-.10, .62)], .04, b, clay("m", "#FF5E7D"), .02, (.46, .04, -.26))
+    pen = empty("pen", b, (.98, -.12, .06))
+    pen.rotation_euler = (0, .10, 0)
+    tube("pen", [(0, 0, .2), (0, 0, 1.0), (0, 0, 1.7)], [.09] * 3, pen, clay("pn", "#14A8A0", coat=.6))
+    lathe("nib", [(0, 0), (.03, .04), (.09, .24), (0, .24)], pen, clay("nb", "#F6DDAE"), seg=24)
+    ball("rub", .10, pen, clay("rb", "#FF8FA5"), (0, 0, 1.74), seg=24)
+    return lambda t: None
+
+
 ITEMS = {"coin": (coin, N), "house": (house, N), "map": (fmap, N), "ribbon": (ribbon, N), "egg": (egg, N),
-         "island": (island, 1), "cloud1": (cloud(1), 1), "cloud2": (cloud(4), 1)}
+         "island": (island, 1), "cloud1": (cloud(1), 1), "cloud2": (cloud(4), 1),
+         "isle_palm": (isle_palm, 1), "isle_hut": (isle_hut, 1), "isle_flower": (isle_flower, 1),
+         "sailer": (lambda: _sailer(False), 1), "sail": (lambda: _sailer(True), 1), "tag": (tag, 1), "diary": (diary, 1)}
 
 p = argparse.ArgumentParser()
 p.add_argument("out")

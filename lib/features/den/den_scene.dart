@@ -12,10 +12,12 @@ import '../../core/treats.dart';
 import '../../creatures/atlas.dart';
 import '../../creatures/creature_view.dart';
 import '../../creatures/critter.dart';
+import '../../engine/diary.dart';
 import '../../engine/insights.dart';
 import '../../engine/keepsakes.dart';
 import '../../engine/ledger.dart';
 import '../../engine/quiz.dart';
+import '../diary/diary_page.dart';
 import '../games/bills.dart';
 import '../games/merge_page.dart';
 import '../games/slash_page.dart';
@@ -35,6 +37,7 @@ class DenScene extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l = ref.ledger, today = ref.watch(todayProvider);
     final pad = MediaQuery.paddingOf(context);
+    final week = lastWeek(l, today);
     final nights = streak(l), memory = memoryOf(l, today);
     final quiz = quizLeft(l, today), played = l.quiz.any((q) => q.day == today);
     final cats = [for (final c in l.categories) if (c.adopted) c]
@@ -83,6 +86,7 @@ class DenScene extends ConsumerWidget {
             ],
           ),
         ),
+        if (week != null) ...[const SizedBox(height: 14), DiarySlip(diaryPage(l, week).first.text, onTap: () => go(const DiaryPage()))],
         if (memory != null) ...[const SizedBox(height: 16), _Memory(memory.when, memory.tx, l, () => openEdit(context, memory.tx.id))],
         const SizedBox(height: 6),
         for (var i = 0; i < cats.length; i += each) _Shelf(cats.sublist(i, math.min(i + each, cats.length)), each, l, (c) => go(CreaturePage(c.id))),

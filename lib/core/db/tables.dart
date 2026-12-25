@@ -199,6 +199,29 @@ class Reviews extends Table {
   Set<Column> get primaryKey => {day};
 }
 
+/// A friend's share of something I paid. What is left is always worked out
+/// from [DebtPayments], never stored.
+class Debts extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get friend => text()();
+  IntColumn get amountPaise => integer()();
+
+  /// The payment the share belongs to.
+  IntColumn get transactionId => integer()();
+  IntColumn get createdDay => integer()();
+
+  /// Set when it was let go without being paid.
+  IntColumn get closedDay => integer().nullable()();
+}
+
+/// Money that came back for one share. It counts only while its transaction exists.
+class DebtPayments extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  IntColumn get debtId => integer()();
+  IntColumn get transactionId => integer()();
+  IntColumn get amountPaise => integer()();
+}
+
 class Odometer extends Table {
   IntColumn get id => integer().autoIncrement()();
   IntColumn get commitmentId => integer().nullable()();
