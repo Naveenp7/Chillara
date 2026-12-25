@@ -77,8 +77,35 @@ class Seasons {
     return (today.year + 1, f.on(today.year + 1, settings));
   }
 
+  /// The date to show: the next one, or the first later year somebody has filled in.
+  Day? shown(Festival f, Day today, [Map<String, Object?> settings = const {}]) {
+    final (year, near) = next(f, today, settings);
+    if (near != null) return near;
+    for (var y = year + 1; y <= year + yearsAhead; y++) {
+      if (f.on(y, settings) case final d?) return d;
+    }
+    return null;
+  }
+
+  static const yearsAhead = 5;
+
   /// With no date for this year, one for next year means this year is over.
   bool _past(Festival f, Day today, Map<String, Object?> settings) => today.month == 12 || f.on(today.year + 1, settings) != null;
 }
 
-bool isBirthday(Object? mmdd, Day d) => mmdd is String && _day(d.year, mmdd) == d;
+/// A saved birthday as `yyyy-mm-dd`. Older versions saved only `mm-dd`, so the year can be missing.
+({int? year, int month, int day})? birthdayOf(Object? saved) {
+  final m = saved is String ? RegExp(r'^(?:(\d{4})-)?(\d\d)-(\d\d)$').firstMatch(saved) : null;
+  if (m == null) return null;
+  final year = m[1] == null ? null : int.parse(m[1]!), month = int.parse(m[2]!), day = int.parse(m[3]!);
+  // 2000 was a leap year, so every birthday exists in it.
+  final real = DateTime(year ?? 2000, month, day);
+  return real.month == month && real.day == day ? (year: year, month: month, day: day) : null;
+}
+
+String birthdayText(DateTime d) => '${'${d.year}'.padLeft(4, '0')}-${monthDay(d)}';
+
+bool isBirthday(Object? saved, Day d) {
+  final b = birthdayOf(saved);
+  return b != null && Day.monthDay(d.year, b.month, b.day) == d;
+}

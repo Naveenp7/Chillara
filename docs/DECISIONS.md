@@ -100,3 +100,4 @@
 - **The icon is always in colour.** The one-colour layer for themed icons was removed at Naveen's request.
 - **README pictures** are drawn by `tools/readme/make.py` from the Blender renders and demo-mode screenshots, never from real data.
 - **Downloads** are arm64 only, signed with the permanent key and attached to GitHub Releases, so an update keeps the data.
+- **Birthday keeps its year** (`yyyy-mm-dd`). The older `mm-dd` form is still read. Moving festivals can be set up to five years ahead.

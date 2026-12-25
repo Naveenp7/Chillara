@@ -3,7 +3,7 @@ import 'dart:io';
 import 'package:chillara/engine/day.dart';
 import 'package:chillara/engine/seasons.dart';
 import 'package:chillara/features/settings/festivals_page.dart';
-import 'package:flutter/material.dart' show Size;
+import 'package:flutter/material.dart' show Scrollable, Size, YearPicker;
 import 'package:flutter_test/flutter_test.dart';
 
 import 'app.dart';
@@ -49,6 +49,24 @@ void main() {
     expect(isBirthday('02-29', Day.of(2027, 2, 28)), isTrue);
     expect(isBirthday('02-29', Day.of(2028, 2, 28)), isFalse);
     expect(isBirthday(null, Day.of(2028, 2, 28)), isFalse);
+    expect(isBirthday('2004-02-29', Day.of(2028, 2, 29)), isTrue);
+    expect(isBirthday('2004-02-29', Day.of(2027, 2, 28)), isTrue);
+  });
+
+  test('a birthday is read with or without its year', () {
+    expect(birthdayOf('2004-08-17'), (year: 2004, month: 8, day: 17));
+    expect(birthdayOf('08-17'), (year: null, month: 8, day: 17), reason: 'saved by an older version');
+    for (final junk in [null, 7, '', '2004-13-01', '2003-02-29', '17-08-2004']) {
+      expect(birthdayOf(junk), isNull, reason: '$junk');
+    }
+    expect(birthdayText(DateTime(2004, 8, 7)), '2004-08-07');
+  });
+
+  test('a festival date for a later year is shown and kept apart', () {
+    final f = of('eid_fitr'), today = Day.of(2026, 12, 25);
+    expect(s.shown(f, today), isNull);
+    expect(s.shown(f, today, {'festival:eid_fitr:2028': '02-26'}), Day.of(2028, 2, 26));
+    expect(s.shown(f, today, {'festival:eid_fitr:2028': '02-26', 'festival:eid_fitr:2027': '03-10'}), Day.of(2027, 3, 10));
   });
 
   for (final (size, text) in [(const Size(320, 568), 1.0), (const Size(360, 640), 1.6)]) {
@@ -69,6 +87,20 @@ void main() {
       await settle(t);
       final l = (await t.runAsync(store.read))!;
       expect(l.settings.entries.where((e) => e.key.startsWith('festival:eid_fitr')).single.value, '01-10');
+
+      // The year comes first, then the day.
+      await t.tap(find.text('Birthday'));
+      await settle(t);
+      expect(find.byType(YearPicker), findsOneWidget);
+      await t.scrollUntilVisible(find.text('2004'), 40, scrollable: find.descendant(of: find.byType(YearPicker), matching: find.byType(Scrollable)));
+      await settle(t);
+      await t.tap(find.text('2004'));
+      await settle(t);
+      await t.tap(find.text('17').first);
+      await t.tap(find.text('OK'));
+      await settle(t);
+      expect((await t.runAsync(store.read))!.settings['birthday'], '2004-01-17');
+      expect(find.text('17 Jan 2004'), findsOneWidget);
     });
   }
 }

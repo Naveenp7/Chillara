@@ -65,11 +65,12 @@ class CreatureGrid extends StatelessWidget {
   );
 }
 
-Future<DateTime?> pickDate(BuildContext context, DateTime from, {DateTime? last, DateTime? first}) => showDatePicker(
+Future<DateTime?> pickDate(BuildContext context, DateTime from, {DateTime? last, DateTime? first, bool years = false}) => showDatePicker(
   context: context,
   initialDate: from,
   firstDate: first ?? DateTime(2000),
   lastDate: last ?? DateTime.now(),
+  initialDatePickerMode: years ? DatePickerMode.year : DatePickerMode.day,
   builder: _calendar,
 );
 
