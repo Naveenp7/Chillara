@@ -8,7 +8,9 @@ import '../../app/ui.dart';
 import '../../core/db/db.dart';
 import '../../core/db/seed.dart';
 import '../../core/money/money.dart';
+import '../../core/store.dart';
 import '../../engine/cycle.dart';
+import '../../engine/day.dart';
 import '../../engine/emi.dart';
 import '../../engine/garage.dart';
 import '../timeline/pickers.dart';
@@ -85,6 +87,8 @@ class _CommitmentPageState extends ConsumerState<CommitmentPage> {
   late bool _yearly = o?.dueRule.startsWith('yearly') ?? false;
   late DateTime _yearDay = _yearly ? _parseYearDay() : DateTime.now();
   late bool _active = o?.active ?? true;
+  late bool? _auto = o == null ? null : Store.addsItself(ref.read(ledgerProvider).requireValue, o!);
+  late final _monthsWere = _months.text;
   String? _error;
 
   DateTime _parseYearDay() {
@@ -121,12 +125,17 @@ class _CommitmentPageState extends ConsumerState<CommitmentPage> {
     final rule = _yearly ? 'yearly:${_yearDay.month}-${_yearDay.day}' : 'monthly:$dom';
     int? end;
     if (emi && !full && months != null && months > 0) {
-      // The last of the remaining due days.
-      final days = dueDays(rule, today, today.plus(31 * (months + 2)));
-      end = days[months - 1];
+      if (o?.endDay != null && _months.text == _monthsWere && rule == o!.dueRule) {
+        end = Day(o!.endDay!);
+      } else {
+        // The last of the remaining due days. One paid already is not remaining.
+        final pays = ref.read(ledgerProvider).requireValue.payments;
+        final days = dueDays(rule, today, today.plus(31 * (months + 3))).where((d) => o == null || !duePaid(o!, pays, d)).toList();
+        end = days[months - 1];
+      }
     }
     final corrected = o == null || _outstanding.text != _currentBalance();
-    await ref.store.saveCommitment(
+    final id = await ref.store.saveCommitment(
       CommitmentsCompanion(
         id: o == null ? const Value.absent() : Value(o!.id),
         kind: Value(_kind),
@@ -145,6 +154,8 @@ class _CommitmentPageState extends ConsumerState<CommitmentPage> {
         active: Value(_active),
       ),
     );
+    if (_auto != null) await ref.store.set('auto:$id', _auto);
+    await ref.store.catchUp();
     if (mounted) Navigator.pop(context);
   }
 
@@ -187,8 +198,9 @@ class _CommitmentPageState extends ConsumerState<CommitmentPage> {
           )
         else
           Field('Day of month', controller: _dom, number: true),
+        if (emi) Field('Months left', controller: _months, number: true),
+        Toggle('Add on the due day', hint: 'No need to log it', on: _auto ?? _kind != 'bill', onChanged: (v) => setState(() => _auto = v)),
         if (emi) ...[
-          Field('Months left', controller: _months, number: true),
           Field('Interest rate', controller: _rate, number: true, suffix: '% a year', onChanged: (_) => setState(() {})),
           Field('Balance today', controller: _outstanding, number: true, prefix: '₹ ', onChanged: (_) => setState(() {})),
           Field('Full loan', controller: _loan, number: true, prefix: '₹ '),

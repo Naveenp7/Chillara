@@ -1,7 +1,7 @@
 name: chillara
 description: "A small living world made of loose change."
 publish_to: 'none'
-version: 0.9.1+3
+version: 0.10.0+4
 
 environment:
   sdk: ^3.13.2

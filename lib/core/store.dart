@@ -8,7 +8,9 @@ import '../engine/day.dart';
 import '../engine/friends.dart';
 import '../engine/garage.dart';
 import '../engine/insights.dart';
+import '../engine/emi.dart';
 import '../engine/ledger.dart';
+import '../engine/safe.dart';
 import 'capture.dart';
 import 'db/db.dart';
 import 'db/seed.dart';
@@ -202,7 +204,8 @@ class Store {
       ),
     );
     if (d.commitmentId != null && d.type == 'expense') await _payCommitment(id, d.commitmentId!, d.paise, Day.from(at));
-    if (!d.ask) {
+    // Creatures grow from what I log, not from what the app adds.
+    if (!d.ask && d.source != byItself) {
       await xp('log:$id', d.categoryId, 5);
       if (d.type == 'expense') await _learn(merchant, d.categoryId);
     }
@@ -330,6 +333,7 @@ class Store {
         final friend = await (db.select(db.debtPayments)..where((p) => p.transactionId.equals(t.id))).get();
         if (friend.isNotEmpty || similar(m?.name ?? '', c.payee)) old = t;
       }
+      old ??= await _addedFor(c, dir);
     }
 
     final place = await _placeFor(c);
@@ -342,6 +346,8 @@ class Store {
         accountId: Value(old.accountId ?? await _account(c)),
         placeId: Value(old.placeId ?? place),
         uniqueKey: Value(old.uniqueKey ?? key),
+        // The bank knows the exact salary.
+        amountPaise: old.source == byItself ? Value(c.paise) : const Value.absent(),
       ));
       if (old.status == 'ask' && c.type != null) await edit(old.id, TransactionsCompanion(type: Value(c.type!), status: const Value('done')));
       if (old.status == 'ask' && c.category != null) await categorise(old.id, c.category!);
@@ -393,6 +399,27 @@ class Store {
     if (c.lat != null && place != null && merchant != null) await _learnPlace(merchant, place);
     return (id: id, fresh: true, category: ask ? null : category);
   });
+
+  /// An EMI, bill or salary the app already added, that this bank message is about.
+  Future<Tx?> _addedFor(Captured c, String dir) async {
+    if (c.kind == 'REFUND' || c.kind == 'CARD_BILL') return null;
+    const near = 10 * 86400000;
+    final at = c.at.millisecondsSinceEpoch;
+    final added = await (db.select(db.transactions)
+          ..where((t) => t.source.equals(byItself) & t.direction.equals(dir) & t.deletedAt.isNull() & t.uniqueKey.isNull() & t.upiRef.isNull() & t.occurredAt.isBetweenValues(at - near, at + near))
+          ..orderBy([(t) => OrderingTerm(expression: t.occurredAt)]))
+        .get();
+    for (final t in added) {
+      if (!c.out) {
+        if (t.type == 'income' && likeSalary(c.paise, t.amountPaise)) return t;
+        continue;
+      }
+      if (t.amountPaise != c.paise || t.commitmentId == null) continue;
+      final k = await (db.select(db.commitments)..where((x) => x.id.equals(t.commitmentId!))).getSingleOrNull();
+      if (k != null && (k.kind == 'emi' || similar(k.name, c.payee))) return t;
+    }
+    return null;
+  }
 
   Future<int?> _account(Captured c) async {
     if (c.account.isEmpty) return null;
@@ -522,12 +549,13 @@ class Store {
     final c = await (db.select(db.commitments)..where((x) => x.id.equals(commitmentId))).getSingleOrNull();
     if (c == null) return;
     final pays = await (db.select(db.commitmentPayments)..where((p) => p.commitmentId.equals(commitmentId))).get();
-    final paid = {for (final p in pays) if (!p.extra) p.dueDay};
     // The nearest unpaid due day, from one month back to one month ahead.
-    final due = dueDays(c.dueRule, on.plus(-31), on.plus(31)).where((d) => d >= c.startDay && !paid.contains(d)).toList()
+    final due = dueDays(c.dueRule, on.plus(-31), on.plus(31)).where((d) => d >= c.startDay && !duePaid(c, pays, d)).toList()
       ..sort((a, b) => (a - on).abs().compareTo((b - on).abs()));
-    final extra = due.isEmpty || (c.kind == 'emi' && paise * 2 < c.amountPaise);
-    final parts = extra && c.kind == 'emi' && outstandingNow(c, pays) != null
+    final left = outstandingNow(c, pays);
+    // A small amount is an extra payment, unless it is the last bit of the loan.
+    final extra = due.isEmpty || (c.kind == 'emi' && paise * 2 < c.amountPaise && (left == null || paise < left));
+    final parts = extra && c.kind == 'emi' && left != null
         ? (principal: paise, interest: 0)
         : splitEmi(c, pays, paise);
     await db.into(db.commitmentPayments).insert(
@@ -551,6 +579,82 @@ class Store {
     await (db.delete(db.odometer)..where((o) => o.commitmentId.equals(commitmentId) & o.day.equals(today))).go();
     await db.into(db.odometer).insert(OdometerCompanion.insert(commitmentId: Value(commitmentId), day: today, km: km));
     return true;
+  });
+
+  /// Adds the salary, EMIs and bills whose day has come, also for days the app
+  /// was not opened. Each day is looked at once, so a deleted one stays deleted.
+  /// Returns what was added.
+  Future<List<({String name, int paise})>> catchUp() => db.transaction(() async {
+    var l = await read();
+    final out = <({String name, int paise})>[];
+    if (!l.flag('onboarded') || l.settings.containsKey('demoVersion')) return out;
+    // Where to start: after the last look, or with this cycle the first time.
+    Day after(String key) => switch (int.tryParse(l.settings[key] ?? '')) {
+      null => l.cycle(today).start,
+      final last => Day(last > today ? today : last).plus(1),
+    };
+    DateTime on(Day d) => d == today ? now() : DateTime(d.year, d.month, d.dayOfMonth, 9);
+
+    final salary = l.salaryPaise;
+    if (salary == 0 || !l.flag('autoSalary', true)) {
+      await set('autoSalaryDay', null);
+    } else {
+      final first = !l.settings.containsKey('autoSalaryDay');
+      for (final d in dueDays(salaryRule(l), after('autoSalaryDay'), today)) {
+        final there = l.between(d - 7, d + 10).where((t) => t.type == 'income' && likeSalary(t.amountPaise, salary)).firstOrNull;
+        if (there != null) {
+          if (there.status == 'ask') await edit(there.id, const TransactionsCompanion(status: Value('done')));
+        } else if (!first || incomeIn(l, l.cycle(d)) * 2 < salary) {
+          await add(Draft(paise: salary, type: 'income', merchant: 'Salary', at: on(d), source: byItself));
+          out.add((name: 'Salary', paise: salary));
+        }
+      }
+      await set('autoSalaryDay', today);
+    }
+
+    for (final c in l.commitments) {
+      final key = 'autoDay:${c.id}';
+      if (!c.active || !addsItself(l, c)) {
+        await set(key, null);
+        continue;
+      }
+      for (final d in dueDays(c.dueRule, after(key), today)) {
+        if (d < c.startDay || (c.endDay != null && d > c.endDay!)) continue;
+        final pays = await (db.select(db.commitmentPayments)..where((p) => p.commitmentId.equals(c.id))).get();
+        final left = outstandingNow(c, pays);
+        if (duePaid(c, pays, d) || left == 0) continue;
+        // The last instalment is only what is left.
+        final last = left == null ? c.amountPaise : left + monthInterest(left, c.rateBp!);
+        final paise = last < c.amountPaise ? last : c.amountPaise;
+        // Already here, but nobody said it was this one.
+        l = await read();
+        final there = l.between(d - 7, d + 10).where((t) => t.type == 'expense' && t.commitmentId == null && t.amountPaise == paise && (c.kind == 'emi' || similar(c.name, l.merchantName(t)))).firstOrNull;
+        if (there != null) {
+          await edit(there.id, TransactionsCompanion(commitmentId: Value(c.id), categoryId: Value(there.categoryId ?? c.categoryId), status: const Value('done')));
+        } else {
+          await add(Draft(paise: paise, categoryId: c.categoryId, merchant: c.name, at: on(d), commitmentId: c.id, source: byItself));
+          out.add((name: c.name, paise: paise));
+        }
+      }
+      await set(key, today);
+    }
+    return out;
+  });
+
+  /// Marks what the app added on its day.
+  static const byItself = 'auto';
+
+  /// EMIs and subscriptions leave by themselves; bills change, so they ask first.
+  static bool addsItself(Ledger l, Commitment c) => l.flag('auto:${c.id}', c.kind != 'bill');
+
+  /// A new salary also corrects this cycle's own entry, unless it was changed by hand.
+  Future<void> setSalary(int paise) => db.transaction(() async {
+    final l = await read(), old = l.salaryPaise;
+    await set('salaryPaise', paise);
+    if (paise == 0 || paise == old) return;
+    for (final t in l.inCycle(l.cycle(today))) {
+      if (t.source == byItself && t.type == 'income' && t.uniqueKey == null && t.amountPaise == old) await edit(t.id, TransactionsCompanion(amountPaise: Value(paise)));
+    }
   });
 
   Future<int> saveCommitment(CommitmentsCompanion c) async {

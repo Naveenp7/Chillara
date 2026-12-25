@@ -2,6 +2,7 @@ import '../core/db/db.dart';
 import '../core/db/seed.dart';
 import 'cycle.dart';
 import 'day.dart';
+import 'garage.dart';
 import 'ledger.dart';
 
 class DueItem {
@@ -21,7 +22,9 @@ List<DueItem> dueItems(Ledger l, int from, int to) {
     final b = c.endDay != null && c.endDay! < to ? c.endDay! : to;
     if (a > b) continue;
     for (final d in dueDays(c.dueRule, Day(a), Day(b))) {
-      out.add(DueItem(c, d, l.payments.any((p) => !p.extra && p.commitmentId == c.id && p.dueDay == d)));
+      final paid = duePaid(c, l.payments, d);
+      // Nothing more is due on a loan that is fully paid back.
+      if (paid || outstandingNow(c, l.payments) != 0) out.add(DueItem(c, d, paid));
     }
   }
   return out..sort((a, b) => a.day.compareTo(b.day));
@@ -81,13 +84,28 @@ Weather weatherOf(Ledger l, SafeToSpend s, Day today) {
 int incomeIn(Ledger l, Cycle c) =>
     l.inCycle(c).where((t) => t.type == 'income' && t.status == 'done').fold(0, (s, t) => s + t.amountPaise);
 
+/// The day salary comes, also when the plan runs from the 1st.
+String salaryRule(Ledger l) => 'monthly:${l.intSetting('payday', 1)}';
+
+/// Close enough to be this month's salary, with a little overtime or a cut.
+bool likeSalary(int paise, int salary) => salary > 0 && (paise - salary).abs() * 5 <= salary;
+
+/// Has this cycle's salary arrived? When the app adds it by itself the day
+/// decides, so extra income is never taken for the salary.
+bool salaryIn(Ledger l, Cycle cycle, int expected, int income) {
+  final looked = int.tryParse(l.settings['autoSalaryDay'] ?? '');
+  // Small credits do not count as "salary has arrived".
+  if (looked == null || !l.flag('autoSalary', true)) return income * 2 >= expected;
+  final days = dueDays(salaryRule(l), cycle.start, cycle.end);
+  return (days.isNotEmpty && looked >= days.first) || l.inCycle(cycle).any((t) => t.type == 'income' && t.status == 'done' && likeSalary(t.amountPaise, expected));
+}
+
 SafeToSpend safeToSpend(Ledger l, Day today) {
   final cycle = l.cycle(today);
   final row = l.cycleRows[cycle.start];
   final expected = row?.expectedIncomePaise ?? l.salaryPaise;
   final income = incomeIn(l, cycle);
-  // Small credits do not count as "salary has arrived".
-  final arrived = expected == 0 || income * 2 >= expected;
+  final arrived = expected == 0 || salaryIn(l, cycle, expected, income);
   final available = income + (arrived ? 0 : expected) + (row?.carryOverPaise ?? 0);
 
   final due = dueItems(l, cycle.start, cycle.end).where((d) => !d.paid);

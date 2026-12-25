@@ -101,3 +101,7 @@
 - **README pictures** are drawn by `tools/readme/make.py` from the Blender renders and demo-mode screenshots, never from real data.
 - **Downloads** are arm64 only, signed with the permanent key and attached to GitHub Releases, so an update keeps the data.
 - **Birthday keeps its year** (`yyyy-mm-dd`). The older `mm-dd` form is still read. Moving festivals can be set up to five years ahead.
+- **EMIs, subscriptions and salary add themselves** on their day, on the phone, without any bank message. Days while the app was closed are filled in at the next opening. Bills change every month, so they wait unless switched on. Each can be switched off.
+- **Counted once.** A bank message or own entry of the same amount from 7 days before to 10 days after belongs to the automatic one. A salary may differ by up to 20%, and the bank's figure wins.
+- **A deleted automatic entry stays deleted**, because each day is looked at only once. Automatic entries give no growth points.
+- **A changed salary** corrects this cycle's automatic entry and all later ones, never earlier months.

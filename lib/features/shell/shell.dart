@@ -277,6 +277,11 @@ class ShellState extends ConsumerState<Shell> with WidgetsBindingObserver {
     } finally {
       _draining = false;
     }
+    if (!mounted) return;
+    final added = await ref.read(storeProvider).requireValue.catchUp();
+    if (added.isNotEmpty && mounted) {
+      say(context, added.length == 1 ? '${added.single.name} ${Money.format(added.single.paise)} added' : '${added.length} added: ${added.map((a) => a.name).toSet().join(', ')}');
+    }
     await guessShops(ref);
   }
 
@@ -537,6 +542,8 @@ class ShellState extends ConsumerState<Shell> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     ref.listen(ledgerProvider, (_, now) => now.hasValue ? _teach(now.requireValue) : null);
     final l = ref.ledger;
+    // Salary, EMIs and bills of a day that starts while the app is open.
+    ref.listen(todayProvider, (_, _) => _drain());
     final today = ref.watch(todayProvider);
     final safe = safeToSpend(l, today);
     final hour = DateTime.now().hour;

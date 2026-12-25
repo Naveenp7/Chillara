@@ -72,6 +72,7 @@ It is off until you turn it on. Everything else works without it.
 ## And also
 
 - **Safe today**: what you can spend today without touching bills, EMIs or savings
+- **EMIs and salary on their own**: set them once and each is recorded on its day. If the bank message turns up too, it still counts once
 - **Garage**: your vehicle fills in as you pay the EMI, with the real interest shown to the paisa
 - **Voice, bill photos and "Ask Chillu"**: speech and bills work without AI; add your own Gemini key for more
 - **Home screen widgets**, a quick tile, shortcuts and gentle reminders

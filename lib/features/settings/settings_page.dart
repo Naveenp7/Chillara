@@ -11,6 +11,7 @@ import '../../app/ui.dart';
 import '../../core/db/db.dart';
 import '../../core/money/money.dart';
 import '../../engine/ledger.dart';
+import '../../engine/safe.dart';
 import '../ai/key_page.dart';
 import '../outside/outside_page.dart';
 import '../capture/capture_page.dart';
@@ -19,6 +20,7 @@ import 'backup_page.dart';
 import 'commitment_page.dart';
 import 'creatures_page.dart';
 import 'festivals_page.dart';
+import 'income_sheet.dart';
 
 class SettingsPage extends ConsumerWidget {
   const SettingsPage({super.key});
@@ -37,6 +39,7 @@ class SettingsPage extends ConsumerWidget {
           child: Column(
             children: [
               Line('Salary', value: l.salaryPaise == 0 ? 'Not set' : '${Money.format(l.salaryPaise)}, day ${l.payday}', onTap: () => showPaper<void>(context, (_) => const SalarySheet())),
+              Line('Income', value: Money.format(incomeIn(l, l.cycle(ref.watch(todayProvider)))), onTap: () => showPaper<void>(context, (_) => const IncomeSheet())),
               Line('EMIs & bills', value: '${l.commitments.where((c) => c.active).length}', onTap: () => go(const CommitmentsPage())),
               Line('Creatures & plans', onTap: () => go(const CreaturesPage())),
               Line('Dream', value: l.goals.where((g) => !g.done).firstOrNull?.name ?? 'None', onTap: () => showPaper<void>(context, (_) => const GoalSheet())),
@@ -115,6 +118,7 @@ class _SalarySheetState extends ConsumerState<SalarySheet> {
   late final _saving = TextEditingController(text: _l.intSetting('savingsPaise', 0) == 0 ? '' : plainRupees(_l.intSetting('savingsPaise', 0)));
   late final _cycle = _l.cycleRows[_l.cycle(ref.read(todayProvider)).start];
   late final _carry = TextEditingController(text: (_cycle?.carryOverPaise ?? 0) == 0 ? '' : plainRupees(_cycle!.carryOverPaise));
+  late bool _auto = _l.flag('autoSalary', true);
   late bool _calendar = _l.flag('calendarMonths');
   String? _error;
 
@@ -133,12 +137,14 @@ class _SalarySheetState extends ConsumerState<SalarySheet> {
     if (day == null || day < 1 || day > 31) return setState(() => _error = 'Payday is 1 to 31');
     final s = ref.store;
     await s.db.transaction(() async {
-      await s.set('salaryPaise', salary);
+      await s.setSalary(salary);
+      await s.set('autoSalary', _auto);
       await s.set('payday', day);
       await s.set('savingsPaise', saving);
       await s.set('calendarMonths', _calendar);
       final start = (await s.read()).cycle(s.today).start;
       await s.db.into(s.db.cycles).insertOnConflictUpdate(CyclesCompanion.insert(startDay: Value(start), carryOverPaise: Value(carry)));
+      await s.catchUp();
     });
     if (mounted) Navigator.pop(context);
   }
@@ -152,6 +158,7 @@ class _SalarySheetState extends ConsumerState<SalarySheet> {
       Field('Payday', controller: _day, number: true),
       Field('Save each month', controller: _saving, number: true, prefix: '₹ '),
       Field('Carried over this time', controller: _carry, number: true, prefix: '₹ '),
+      Toggle('Add on payday', hint: 'No need to log it', on: _auto, onChanged: (v) => setState(() => _auto = v)),
       Toggle('Count from the 1st', on: _calendar, onChanged: (v) => setState(() => _calendar = v)),
       if (_error != null) Text(_error!, style: Type.body(14, color: Tint.laterite, weight: 700)),
       const SizedBox(height: 10),

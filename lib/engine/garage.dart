@@ -37,6 +37,14 @@ class LoanView {
   bool get hasSplit => outstanding != null;
 }
 
+/// Is the instalment of [d] paid? A monthly one belongs to its month, so
+/// moving the due day later does not ask for the same month twice.
+bool duePaid(Commitment c, Iterable<CommitmentPayment> payments, Day d) => payments.any((p) {
+  if (p.extra || p.commitmentId != c.id) return false;
+  final at = Day(p.dueDay);
+  return at == d || (at.year == d.year && (at.month == d.month || c.dueRule.startsWith('yearly')));
+});
+
 /// Outstanding today: the last corrected balance minus principal paid since.
 int? outstandingNow(Commitment c, List<CommitmentPayment> payments) {
   if (c.outstandingPaise == null || c.rateBp == null) return null;
@@ -65,7 +73,7 @@ LoanView loanView(Ledger l, Commitment c, Day today) {
   final from = Day(c.outstandingDay != null && c.outstandingDay! + 1 > c.startDay ? c.outstandingDay! + 1 : c.startDay);
   Day? next;
   for (final d in dueDays(c.dueRule, from, horizon)) {
-    if (!paidDays.contains(d)) {
+    if (!duePaid(c, regular, d)) {
       next = d;
       break;
     }
@@ -91,7 +99,7 @@ LoanView loanView(Ledger l, Commitment c, Day today) {
   }
   // Only EMI, months and end date are known: count months, never guess a split.
   final all = c.endDay == null ? <Day>[] : dueDays(c.dueRule, Day(c.startDay), Day(c.endDay!));
-  final remaining = all.where((d) => !paidDays.contains(d) && (d >= today || paidDays.any((p) => p < d))).length;
+  final remaining = all.where((d) => !duePaid(c, regular, d) && (d >= today || paidDays.any((p) => p < d))).length;
   final done = all.length - remaining;
   return LoanView(
     commitment: c,
