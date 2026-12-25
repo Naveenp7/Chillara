@@ -45,7 +45,7 @@ Creature colours sit on top of this neutral base. Body text needs at least 4.5:1
 
 **Shape and depth:** light always comes from the top left. Contact shadows are soft and tinted by the object. Large radius on sheets, small on chips.
 
-**App icon:** Chillu's face peeking over the edge of a coin on a warm sky background. Provide adaptive foreground, background and monochrome layers, and check it at 48 px.
+**App icon:** Chillu's face peeking over the edge of a coin on a warm sky background. Provide adaptive foreground and background layers (no monochrome: always in colour), and check it at 48 px.
 
 **Sound and haptics:** short wooden, bubble and coin sounds, off until enabled. Each creature has its own haptic pattern. Use only sounds you generate or that have a licence allowing this use, and record them in `assets/CREDITS.md`.
 

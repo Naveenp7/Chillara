@@ -90,7 +90,6 @@ for name, k in dict(mdpi=1, hdpi=1.5, xhdpi=2, xxhdpi=3, xxxhdpi=4).items():
     d = os.path.join(res, "mipmap-" + name)
     n = round(108 * k)
     src.resize((n, n), Image.LANCZOS).save(os.path.join(d, "ic_launcher_foreground.png"))
-    mono(n).save(os.path.join(d, "ic_launcher_monochrome.png"))
     rounded(seen(round(48 * k)), round(48 * k), True).save(os.path.join(d, "ic_launcher.png"))
 
 if len(sys.argv) > 2:

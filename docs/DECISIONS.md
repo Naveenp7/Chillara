@@ -21,7 +21,7 @@
 
 - **Encrypted database:** Drift with SQLite3MultipleCiphers. The key is random, made on the phone and kept in Android's secure storage.
 - **One way in:** screens never write to the database directly. Everything goes through `Store`, and all totals come from one in-memory `Ledger` read from the database. So one edit updates every screen.
-- **Permanent signing key** lives outside the repo in `C:\Users\navee\chillara-signing`. All build types use it, so any build updates any other without losing data.
+- **Permanent signing key** lives outside the repo. All build types use it, so any build updates any other without losing data.
 - **Plain method channels instead of Pigeon.** There are few native calls, and generated code added more than it saved.
 - **Android 11 is the oldest supported version** (minSdk 30).
 - **Backup:** one encrypted file, password turned into a key with 210,000 rounds of PBKDF2. The Gemini key is never in it. Without the password nobody can open it.
@@ -97,3 +97,6 @@
 - **Focus.** Holding a creature brings it forward; holding and moving still carries it. The blur is made once into a picture, because a live blur is too slow.
 - **Past days.** Pinching goes World, week, month; the island button and Day, Week, Month do the same without a pinch. Months here are calendar months, not salary cycles. Days not recorded yet are pale and are never called rest days.
 - **Installing.** Play Protect in India blocks apps that can read SMS or notifications when the APK is opened from a file manager, browser or chat. Install over USB. Play Protect stays on.
+- **The icon is always in colour.** The one-colour layer for themed icons was removed at Naveen's request.
+- **README pictures** are drawn by `tools/readme/make.py` from the Blender renders and demo-mode screenshots, never from real data.
+- **Downloads** are arm64 only, signed with the permanent key and attached to GitHub Releases, so an update keeps the data.
