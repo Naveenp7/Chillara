@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../app/bake.dart';
 import '../../app/feel.dart';
 import '../../app/motion.dart';
 import '../../app/state.dart';
@@ -44,6 +45,7 @@ class FlowScene extends ConsumerStatefulWidget {
 
 class _FlowSceneState extends ConsumerState<FlowScene> {
   final _path = <String>[];
+  final _bake = Bake();
   int _back = 0;
   double _grow = 0;
 
@@ -64,6 +66,7 @@ class _FlowSceneState extends ConsumerState<FlowScene> {
   @override
   void dispose() {
     widget.clock.removeListener(_tick);
+    _bake.dispose();
     FlowScene.deep = false;
     super.dispose();
   }
@@ -131,13 +134,17 @@ class _FlowSceneState extends ConsumerState<FlowScene> {
             top: top,
             width: area.width,
             height: area.height,
+            // Each stream also has its own named button below.
             child: GestureDetector(
+              excludeFromSemantics: true,
               behavior: HitTestBehavior.translucent,
               onTapUp: (d) => switch (plan.hit(d.localPosition)) { final i? => _tap(plan.streams[i].stream), null => null },
               child: RepaintBoundary(
                 child: CustomPaint(
                   size: area,
                   painter: RiverPainter(
+                    bake: _bake,
+                    dpr: MediaQuery.devicePixelRatioOf(context),
                     plan: plan,
                     colour: Color(at.colour),
                     untracked: root && at.paise > 0 ? river.untracked / at.paise : 0,

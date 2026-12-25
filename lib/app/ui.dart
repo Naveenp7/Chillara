@@ -48,7 +48,8 @@ class _PressState extends State<Press> {
     label: widget.label,
     excludeSemantics: widget.label != null,
     onTap: widget.onTap,
-    child: GestureDetector(
+    onLongPress: widget.onHold,
+    child: GestureDetector(excludeFromSemantics: true, 
       behavior: HitTestBehavior.opaque,
       onTapDown: (_) => _set(true),
       onTapUp: (_) => _set(false),
@@ -99,7 +100,7 @@ class _ToyButtonState extends State<ToyButton> {
       label: widget.text,
       excludeSemantics: true,
       onTap: on ? widget.onTap : null,
-      child: GestureDetector(
+      child: GestureDetector(excludeFromSemantics: true, 
         behavior: HitTestBehavior.opaque,
         onTapDown: on ? (_) => setState(() => _down = true) : null,
         onTapUp: (_) => setState(() => _down = false),
@@ -208,7 +209,8 @@ class Pebble extends StatelessWidget {
     child: AnimatedContainer(
       duration: const Duration(milliseconds: 180),
       alignment: center ? Alignment.center : null,
-      padding: EdgeInsets.symmetric(horizontal: center ? 8 : 18, vertical: center ? 4 : 12),
+      constraints: center ? null : const BoxConstraints(minHeight: 48),
+      padding: EdgeInsets.symmetric(horizontal: center ? 8 : 18, vertical: center ? 4 : 13),
       decoration: BoxDecoration(
         color: on ? Color.lerp(color, Tint.paper, .25) : Tint.paper,
         borderRadius: BorderRadius.circular(22),

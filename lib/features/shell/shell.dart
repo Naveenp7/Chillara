@@ -11,6 +11,7 @@ import '../../app/tokens.dart';
 import '../../app/ui.dart';
 import '../../core/ai/guard.dart';
 import '../../core/capture.dart';
+import '../../core/frame_log.dart';
 import '../../core/money/money.dart';
 import '../../core/native.dart';
 import '../../core/store.dart';
@@ -133,7 +134,10 @@ class ShellState extends ConsumerState<Shell> with WidgetsBindingObserver {
     _daily();
     Capture.onArrived(_drain);
     Native.onWish(_wish);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _wish());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      mark('usable');
+      _wish();
+    });
   }
 
   Future<void> _wish() async {
@@ -213,7 +217,11 @@ class ShellState extends ConsumerState<Shell> with WidgetsBindingObserver {
     });
   }
 
-  Future<void> _daily() async => autoBackup(ref.read(storeProvider).requireValue, ref.read(deviceProvider.notifier), await ref.read(deviceProvider.future));
+  Future<void> _daily() async {
+    final store = ref.read(storeProvider).requireValue;
+    await store.closeCycles();
+    if (mounted) await autoBackup(store, ref.read(deviceProvider.notifier), await ref.read(deviceProvider.future));
+  }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState s) {
@@ -535,7 +543,7 @@ class _UndoPill extends StatelessWidget {
     label: 'Undo ${Money.format(fed.paise)} ${fed.who.label}',
     excludeSemantics: true,
     onTap: onUndo,
-    child: GestureDetector(
+    child: GestureDetector(excludeFromSemantics: true, 
       onTap: onUndo,
       child: Container(
         height: 52,

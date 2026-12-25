@@ -176,7 +176,7 @@ class _NavBarState extends State<NavBar> with SingleTickerProviderStateMixin {
       label: p.label,
       excludeSemantics: true,
       onTap: () => widget.onPlace(p),
-      child: GestureDetector(
+      child: GestureDetector(excludeFromSemantics: true, 
         behavior: HitTestBehavior.opaque,
         onTapDown: (_) => _press[i].target = 1,
         onTapCancel: () => _press[i].target = 0,
@@ -303,7 +303,7 @@ class _MascotButton extends StatelessWidget {
     label: 'Add expense',
     excludeSemantics: true,
     onTap: onTap,
-    child: GestureDetector(
+    child: GestureDetector(excludeFromSemantics: true, 
       behavior: HitTestBehavior.opaque,
       onTapDown: (_) {
         Feel.light();

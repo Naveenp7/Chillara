@@ -6,6 +6,7 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../app/bake.dart';
 import '../../app/feel.dart';
 import '../../app/motion.dart';
 import '../../app/state.dart';
@@ -63,7 +64,19 @@ class _MapSceneState extends ConsumerState<MapScene> {
   /// Day shown by the slider, counted from the start; null is the whole period.
   double? _day;
   bool _playing = false;
-  double _age = 0, _lastMist = 0;
+  double _age = 0;
+
+  /// The mist drifts only while the map moves. At rest one picture is shown.
+  double _haze = 0, _rest = 0;
+  bool _settled = false;
+  int _stamp = 0;
+  final _bake = Bake();
+
+  void _stir() {
+    _rest = 0;
+    _settled = false;
+    _stamp++;
+  }
 
   late double _zIndia, _zKerala, _zNear;
   int _level = 1;
@@ -79,6 +92,7 @@ class _MapSceneState extends ConsumerState<MapScene> {
     super.initState();
     Shaders.load('mist').then((s) => mounted ? setState(() => _mist = s) : s.dispose());
     widget.clock.addListener(_tick);
+    AtlasStore.instance.addListener(_stir);
   }
 
   @override
@@ -86,8 +100,12 @@ class _MapSceneState extends ConsumerState<MapScene> {
     widget.clock.removeListener(_tick);
     _mist?.dispose();
     _repaint.dispose();
+    AtlasStore.instance.removeListener(_stir);
+    _bake.dispose();
     super.dispose();
   }
+
+  double get dpr => MediaQuery.devicePixelRatioOf(context);
 
   /// Free space between the header and the slider.
   Rect get _view {
@@ -152,6 +170,7 @@ class _MapSceneState extends ConsumerState<MapScene> {
         ..x = cx
         ..y = cy
         ..zoom = z;
+      _stir();
       _repaint.beat();
     } else {
       _flight = (x0: _eye.x, y0: _eye.y, z0: _eye.zoom, x1: cx, y1: cy, z1: z);
@@ -239,9 +258,12 @@ class _MapSceneState extends ConsumerState<MapScene> {
     }
     if (_playing) _advance(dt);
     _drops.removeWhere((d) => _age - d.born > .9);
-    // Drifting mist does not need every frame.
-    if (moving || _drops.isNotEmpty || _age - _lastMist > .06) {
-      _lastMist = _age;
+    if (moving || _drops.isNotEmpty) {
+      _stir();
+      _haze += dt;
+      _repaint.beat();
+    } else if (!_settled && (_rest += dt) > .15) {
+      _settled = true;
       _repaint.beat();
     }
   }
@@ -306,6 +328,7 @@ class _MapSceneState extends ConsumerState<MapScene> {
     _eye
       ..x += under.$1 - now.$1
       ..y += under.$2 - now.$2;
+    _stir();
     _repaint.beat();
     _focal = d.localFocalPoint;
     final level = _eye.zoom < (_zIndia + _zKerala) / 2 ? 0 : (_eye.zoom < _zKerala + 1.9 ? 1 : 2);
@@ -404,6 +427,7 @@ class _MapSceneState extends ConsumerState<MapScene> {
     final g = ref.watch(geoProvider).value;
     if (g == null) return const SizedBox.shrink();
     if (_geo == null) _setup(g);
+    _stir();
     _count(l, today);
     final p = MediaQuery.paddingOf(context);
     final size = widget.size;
@@ -420,6 +444,7 @@ class _MapSceneState extends ConsumerState<MapScene> {
         children: [
           Positioned.fill(
             child: GestureDetector(
+              excludeFromSemantics: true,
               behavior: HitTestBehavior.opaque,
               onScaleStart: _start,
               onScaleUpdate: _move,
@@ -626,7 +651,9 @@ class _MapPainter extends CustomPainter {
   }
 
   @override
-  void paint(Canvas canvas, Size size) {
+  void paint(Canvas canvas, Size size) => s._settled ? s._bake.paint(canvas, size, s.dpr, s._stamp, (c) => _paint(c, size)) : _paint(canvas, size);
+
+  void _paint(Canvas canvas, Size size) {
     final g = s._geo;
     if (g == null) return;
     final eye = s._eye;
@@ -652,14 +679,14 @@ class _MapPainter extends CustomPainter {
       for (final r in g.states)
         if (!_off(r, size) && !(r == g.kerala && k > .9)) slab(r, 's${r.name}', s._states[r.name], s._maxOf['s']!, 34, 3, k, fog: 1 - n),
     ];
-    paintSlabs(canvas, slabs, mist: s._mist, size: size, time: s._age);
+    paintSlabs(canvas, slabs, mist: s._mist, size: size, time: s._haze);
     if (k > .02) {
       final own = [
         for (final r in g.districts)
           if (!_off(r, size)) slab(r, 'd${r.name}', s._districts[r.name], s._maxOf['d']!, 78, 5, n),
       ];
       if (k < 1) canvas.saveLayer(Offset.zero & size, Paint()..color = Color.fromRGBO(0, 0, 0, k));
-      paintSlabs(canvas, own, mist: s._mist, size: size, time: s._age);
+      paintSlabs(canvas, own, mist: s._mist, size: size, time: s._haze);
       if (k < 1) canvas.restore();
       if (n < .5) _faces(canvas, size, g, 1 - n * 2, k);
     }
@@ -728,7 +755,7 @@ class _MapPainter extends CustomPainter {
       m
         ..setFloat(0, size.width)
         ..setFloat(1, size.height)
-        ..setFloat(2, s._age)
+        ..setFloat(2, s._haze)
         ..setFloat(3, .90)
         ..setFloat(4, .95)
         ..setFloat(5, .98)

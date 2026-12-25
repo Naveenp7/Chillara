@@ -51,9 +51,19 @@ void paintSlabs(Canvas canvas, List<Slab> slabs, {ui.FragmentShader? mist, Size 
   final shade = Paint()
     ..color = const Color(0x24304A5A)
     ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5);
+  // Flat land shares one shadow, so it is blurred once and not per piece.
+  final flat = Path();
+  var any = false;
   for (final s in by) {
-    canvas.drawPath(s.outline.shift(Offset(3, 7 + s.height * .12)), shade);
+    final o = Offset(3, 7 + s.height * .12);
+    if (s.height > 12) {
+      canvas.drawPath(s.outline.shift(o), shade);
+    } else {
+      any = true;
+      flat.addPath(s.outline, o);
+    }
   }
+  if (any) canvas.drawPath(flat, shade);
   var from = 0.0, i = 0;
   while (i < by.length) {
     final to = by[i].height;

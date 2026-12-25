@@ -1,0 +1,11 @@
+{
+  "note": "Dates that move are written year by year, from published calendars. Eid follows the moon, so its dates are set in the app: Settings, Festivals. A date set in the app always wins over this file.",
+  "festivals": [
+    {"id": "vishu", "name": "Vishu", "art": "kani", "dates": {"2027": "04-15"}},
+    {"id": "eid_fitr", "name": "Eid al-Fitr", "art": "crescent", "after": 1, "dates": {}},
+    {"id": "eid_adha", "name": "Eid al-Adha", "art": "crescent", "after": 1, "dates": {}},
+    {"id": "onam", "name": "Thiruvonam", "art": "pookalam", "before": 9, "after": 1, "dates": {"2027": "09-12"}},
+    {"id": "christmas", "name": "Christmas", "art": "xtree", "before": 10, "after": 1, "every": "12-25"}
+  ],
+  "monsoon": {"from": "06-01", "to": "09-30"}
+}

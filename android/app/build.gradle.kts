@@ -39,8 +39,9 @@ android {
     }
 
     buildTypes {
+        // One key for every build, or an update would ask to wipe the data.
+        configureEach { signingConfig = signingConfigs.getByName("chillara") }
         release {
-            signingConfig = signingConfigs.getByName("chillara")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }

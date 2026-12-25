@@ -420,7 +420,7 @@ class AddOverlayState extends State<AddOverlay> with SingleTickerProviderStateMi
         label: '${who.label}, ${who.name}',
         excludeSemantics: true,
         onTap: () => _feed(i, Offset.zero),
-        child: GestureDetector(
+        child: GestureDetector(excludeFromSemantics: true, 
           behavior: HitTestBehavior.opaque,
           onTapDown: (_) => _actors[i].press(),
           onTapUp: (_) => _actors[i].release(),
@@ -549,7 +549,7 @@ class AddOverlayState extends State<AddOverlay> with SingleTickerProviderStateMi
       button: true,
       label: label,
       onTap: () => _turnPage(by),
-      child: GestureDetector(
+      child: GestureDetector(excludeFromSemantics: true, 
         behavior: HitTestBehavior.opaque,
         onTap: () => _turnPage(by),
         child: Icon(by < 0 ? Icons.chevron_left_rounded : Icons.chevron_right_rounded, color: Tint.inkSoft, size: 24),

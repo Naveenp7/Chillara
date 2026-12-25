@@ -344,7 +344,7 @@ class _Perforated extends CustomPainter {
     row(Offset(size.width, 0), Offset(size.width, size.height));
     p = Path.combine(PathOperation.difference, p, holes);
     canvas
-      ..drawPath(p.shift(const Offset(3, 5)), Paint()..color = const Color(0x26705030)..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5))
+      ..drawRect((Offset.zero & size).shift(const Offset(3, 5)), Paint()..color = const Color(0x26705030)..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5))
       ..drawPath(p, Paint()..color = const Color(0xFFFFFCF3))
       ..drawRRect(
         RRect.fromRectAndRadius((Offset.zero & size).deflate(6.5), const Radius.circular(3)),

@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
+import '../../app/bake.dart';
 import '../../app/motion.dart';
 import '../../app/tokens.dart';
 import '../../engine/flow.dart';
@@ -72,8 +73,11 @@ class RiverPlan {
 }
 
 class RiverPainter extends CustomPainter {
-  RiverPainter({required this.plan, required this.colour, required this.untracked, required this.time, required this.grow, required Listenable repaint}) : super(repaint: repaint);
+  RiverPainter({required this.bake, required this.dpr, required this.plan, required this.colour, required this.untracked, required this.time, required this.grow, required Listenable repaint}) : super(repaint: repaint);
 
+  /// Holds the still water between frames.
+  final Bake bake;
+  final double dpr;
   final RiverPlan plan;
   final Color colour;
 
@@ -92,7 +96,7 @@ class RiverPainter extends CustomPainter {
 
     for (final (i, s) in plan.streams.indexed) {
       if (s.stream.paise <= 0) continue;
-      final c = Color(s.stream.colour), path = plan.ribbon(s.top, s.bottom, s.width), h = math.max(1.5, s.width / 2);
+      final c = Color(s.stream.colour);
       // Pool with slow rings.
       final pool = Offset(s.bottom, size.height - 12);
       for (var k = 0; k < 2; k++) {
@@ -105,46 +109,11 @@ class RiverPainter extends CustomPainter {
             ..color = c.withValues(alpha: .4 * (1 - q)),
         );
       }
-      canvas
-        ..drawPath(path.shift(const Offset(3, 5)), Paint()..color = const Color(0x1F2A3A4A)..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5))
-        ..drawPath(
-          path,
-          Paint()..shader = ui.Gradient.linear(Offset(0, plan.lip), Offset(0, size.height), [Color.lerp(c, Tint.paper, .55)!, c, Color.lerp(c, Tint.paper, .16)!], const [0, .22, 1]),
-        );
-      canvas.drawOval(Rect.fromCenter(center: pool, width: s.width + 12, height: 12), Paint()..color = c);
-      if (s.width < 5) continue;
-      // Round banks: dark on the right, light on the left, then streaks.
-      final shade = Path();
-      for (var k = 0; k <= 24; k++) {
-        final p = plan.along(s.top, s.bottom, k / 24) + Offset(h * .82, 0);
-        k == 0 ? shade.moveTo(p.dx, p.dy) : shade.lineTo(p.dx, p.dy);
-      }
-      canvas
-        ..save()
-        ..clipPath(path)
-        ..drawPath(
-          shade,
-          Paint()
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = h * .7
-            ..maskFilter = MaskFilter.blur(BlurStyle.normal, h * .16)
-            ..color = Color.lerp(c, Tint.ink, .5)!.withValues(alpha: .34),
-        )
-        ..restore();
-      final shine = Path();
-      for (var k = 0; k <= 24; k++) {
-        final p = plan.along(s.top, s.bottom, k / 24) - Offset(h * .66, 0);
-        k == 0 ? shine.moveTo(p.dx, p.dy) : shine.lineTo(p.dx, p.dy);
-      }
-      canvas.drawPath(
-        shine,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = math.min(16, h * .36)
-          ..strokeCap = StrokeCap.round
-          ..maskFilter = MaskFilter.blur(BlurStyle.normal, h * .10)
-          ..color = const Color(0x66FFFFFF),
-      );
+    }
+    bake.paint(canvas, size, dpr, plan, _still, spill: 24);
+    for (final s in plan.streams) {
+      if (s.width < 5 || s.stream.paise <= 0) continue;
+      final h = s.width / 2;
       final streak = Paint()
         ..strokeCap = StrokeCap.round
         ..strokeWidth = math.min(3, 1 + h * .05)
@@ -185,6 +154,56 @@ class RiverPainter extends CustomPainter {
       canvas.drawCircle(Offset(x, plan.lip + 2 * math.sin(t * 3 + k * 1.7)), 6 + 2 * math.sin(t * 2.3 + k), Paint()..color = const Color(0xB3FFFFFF));
     }
     canvas.restore();
+  }
+
+  /// Everything about the streams that never moves.
+  void _still(Canvas canvas) {
+    final size = Size(0, plan.height);
+    for (final s in plan.streams) {
+      if (s.stream.paise <= 0) continue;
+      final c = Color(s.stream.colour), path = plan.ribbon(s.top, s.bottom, s.width), h = math.max(1.5, s.width / 2);
+      final pool = Offset(s.bottom, size.height - 12);
+      canvas
+        ..drawPath(path.shift(const Offset(3, 5)), Paint()..color = const Color(0x1F2A3A4A)..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5))
+        ..drawPath(
+          path,
+          Paint()..shader = ui.Gradient.linear(Offset(0, plan.lip), Offset(0, size.height), [Color.lerp(c, Tint.paper, .55)!, c, Color.lerp(c, Tint.paper, .16)!], const [0, .22, 1]),
+        );
+      canvas.drawOval(Rect.fromCenter(center: pool, width: s.width + 12, height: 12), Paint()..color = c);
+      if (s.width < 5) continue;
+      // Round banks: dark on the right, light on the left, then streaks.
+      final shade = Path();
+      for (var k = 0; k <= 24; k++) {
+        final p = plan.along(s.top, s.bottom, k / 24) + Offset(h * .82, 0);
+        k == 0 ? shade.moveTo(p.dx, p.dy) : shade.lineTo(p.dx, p.dy);
+      }
+      canvas
+        ..save()
+        ..clipPath(path)
+        ..drawPath(
+          shade,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = h * .7
+            ..maskFilter = MaskFilter.blur(BlurStyle.normal, h * .16)
+            ..color = Color.lerp(c, Tint.ink, .5)!.withValues(alpha: .34),
+        )
+        ..restore();
+      final shine = Path();
+      for (var k = 0; k <= 24; k++) {
+        final p = plan.along(s.top, s.bottom, k / 24) - Offset(h * .66, 0);
+        k == 0 ? shine.moveTo(p.dx, p.dy) : shine.lineTo(p.dx, p.dy);
+      }
+      canvas.drawPath(
+        shine,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = math.min(16, h * .36)
+          ..strokeCap = StrokeCap.round
+          ..maskFilter = MaskFilter.blur(BlurStyle.normal, h * .10)
+          ..color = const Color(0x66FFFFFF),
+      );
+    }
   }
 
   @override

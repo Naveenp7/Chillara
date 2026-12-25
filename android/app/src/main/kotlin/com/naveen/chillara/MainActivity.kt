@@ -32,6 +32,7 @@ class MainActivity : FlutterFragmentActivity() {
     /** What a notification, widget, shortcut or share asked for, until Flutter reads it. */
     private var wish: Map<String, String>? = null
     private var film: Film? = null
+    private val sounds = lazy { Sounds(this) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // After a rotation or a restart from recents the old wish must not repeat.
@@ -98,10 +99,15 @@ class MainActivity : FlutterFragmentActivity() {
         super.configureFlutterEngine(flutterEngine)
         native = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "chillara/native").also { it.setMethodCallHandler(::onCall) }
         capture = Bridge(this, flutterEngine.dartExecutor.binaryMessenger)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "chillara/sound").setMethodCallHandler { call, result ->
+            sounds.value.play(call.arguments as String)
+            result.success(null)
+        }
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
         capture?.close()
+        if (sounds.isInitialized()) sounds.value.close()
         capture = null
         super.cleanUpFlutterEngine(flutterEngine)
     }

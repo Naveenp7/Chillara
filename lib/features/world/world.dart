@@ -19,6 +19,8 @@ import '../../creatures/critter.dart';
 import '../../engine/insights.dart';
 import '../../engine/ledger.dart';
 import '../../engine/safe.dart';
+import '../../engine/seasons.dart';
+import '../settings/festivals_page.dart' show seasonsProvider;
 import 'stage.dart';
 import 'water.dart';
 
@@ -214,6 +216,7 @@ class _WorldSceneState extends ConsumerState<WorldScene> {
               time: () => widget.clock.time,
               level: () => _level.x,
               repaint: widget.clock,
+              cam: () => widget.clock.cam.abs(),
               night: night,
             ),
           ),
@@ -229,6 +232,9 @@ class _WorldSceneState extends ConsumerState<WorldScene> {
     final weather = weatherOf(l, safe, today);
     final goal = l.goals.where((g) => !g.done).firstOrNull;
     final egg = l.asking.length;
+    final seasons = ref.watch(seasonsProvider).value;
+    final festival = seasons?.festival(today, l.settings);
+    final party = isBirthday(l.settings['birthday'], today) ? 'cake' : festival?.art;
 
     return Stack(
       clipBehavior: Clip.none,
@@ -240,12 +246,17 @@ class _WorldSceneState extends ConsumerState<WorldScene> {
           top: _top,
           child: _Bob(widget.clock, child: RepaintBoundary(child: SpriteFrame('island', width: _w))),
         ),
+        if (festival?.id == 'christmas') _star(),
         ..._decor(l, near: false),
+        if (party == 'xtree') _festive('xtree', const _Spot(.36, 1.55, .54), .20),
         for (final (c, spot, i) in places) _creature(l, c, spot, awake: fed.contains(c.id) || (i == 0 && hour >= 5 && hour < 11), animated: i < 5, night: night, spent: spentOn(l, c.id, cycle)),
-        ..._decor(l, near: true),
+        ..._decor(l, near: true, busy: party != null && party != 'xtree'),
+        if (party != null && party != 'xtree') _festive(party, const _Spot(0, -2.2, -.05), const {'pookalam': .22, 'crescent': .11}[party] ?? .15),
         if (egg > 0) _egg(egg),
         water(true),
         if (l.rewards.any((r) => r.placed && r.item == 'boat')) _boat(),
+        if (weather != Weather.rain && (seasons?.monsoon(today) ?? false))
+          Positioned.fill(child: IgnorePointer(child: CustomPaint(painter: RainPainter(() => widget.clock.time, widget.clock, passing: true)))),
         if (weather == Weather.rain)
           Positioned.fill(child: IgnorePointer(child: CustomPaint(painter: RainPainter(() => widget.clock.time, widget.clock)))),
         ..._bubbles(l, mine),
@@ -402,7 +413,7 @@ class _WorldSceneState extends ConsumerState<WorldScene> {
                 button: true,
                 label: '${who.name}, ${who.label}, $moodWord',
                 onTap: poke,
-                child: GestureDetector(
+                child: GestureDetector(excludeFromSemantics: true, 
                   behavior: HitTestBehavior.opaque,
                   onTapDown: (_) => actor.press(),
                   onTapUp: (_) => actor.release(),
@@ -445,13 +456,44 @@ class _WorldSceneState extends ConsumerState<WorldScene> {
     ('football', _Spot(0, -2.2, -.05), .046),
   ];
 
-  List<Widget> _decor(Ledger l, {required bool near}) {
+  /// The centre of a festival or birthday, standing on the island.
+  Widget _festive(String name, _Spot spot, double k) {
+    final at = _ground(spot), r = AtlasStore.instance.sprites[name]?.clips['loop']?.rect;
+    final w = _w * k / (r?.width ?? .8);
+    return Positioned(
+      key: const ValueKey('party'),
+      left: at.dx - w / 2,
+      top: at.dy - w * (r?.bottom ?? .9),
+      child: IgnorePointer(child: _Bob(widget.clock, child: SpriteFrame(name, width: w))),
+    );
+  }
+
+  /// A Christmas star on a long thread from the sky.
+  Widget _star() => Positioned(
+    left: widget.size.width * .10,
+    top: 0,
+    child: IgnorePointer(
+      child: ListenableBuilder(
+        listenable: widget.clock,
+        builder: (_, child) => Transform.rotate(angle: .035 * math.sin(widget.clock.time * .8), alignment: Alignment.topCenter, child: child),
+        child: Column(
+          children: [
+            Container(width: 1.6, height: widget.size.height * .19, color: const Color(0x667A3B22)),
+            SpriteFrame('xstar', width: _w * .17),
+          ],
+        ),
+      ),
+    ),
+  );
+
+  List<Widget> _decor(Ledger l, {required bool near, bool busy = false}) {
     final own = {for (final r in l.rewards) if (r.placed) r.item};
     if (own.isEmpty) return const [];
     final sprites = AtlasStore.instance.sprites;
     return [
       for (final (name, spot, k) in _things)
-        if (own.contains(name) && (spot.y < -1.6) == near)
+        // A festival takes the middle spot for its days.
+        if (own.contains(name) && (spot.y < -1.6) == near && !(busy && name == 'football'))
           () {
             final at = _ground(spot), w = _w * k / (sprites[name]?.clips['loop']?.rect.width ?? .8);
             final foot = sprites[name]?.clips['loop']?.rect.bottom ?? .9;
@@ -584,7 +626,7 @@ class _WorldSceneState extends ConsumerState<WorldScene> {
           return Positioned(
             key: ValueKey('b${t.id}'),
             left: widget.size.width * spot.dx - 90,
-            top: _top + 62 + spot.dy,
+            top: _top + 56 + spot.dy,
             width: 180,
             child: ListenableBuilder(
               listenable: widget.clock,
@@ -600,7 +642,10 @@ class _WorldSceneState extends ConsumerState<WorldScene> {
                   child: AnimatedSize(
                     duration: const Duration(milliseconds: 220),
                     curve: Curves.easeOutBack,
-                    child: CustomPaint(
+                    // The air around a bubble counts as the bubble.
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 6),
+                      child: CustomPaint(
                       painter: _BubblePainter(who.color),
                       child: Padding(
                         padding: const EdgeInsets.fromLTRB(16, 9, 16, 9),
@@ -616,6 +661,7 @@ class _WorldSceneState extends ConsumerState<WorldScene> {
                             if (open) Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: Type.body(13, weight: 700)),
                           ],
                         ),
+                      ),
                       ),
                     ),
                   ),
@@ -656,8 +702,9 @@ class _Handle extends StatelessWidget {
     label: 'Open payments list',
     onTap: onTap,
     child: Container(
+      constraints: const BoxConstraints(minHeight: 48),
       padding: const EdgeInsets.fromLTRB(16, 9, 20, 9),
-      decoration: BoxDecoration(color: Tint.paper.withValues(alpha: .92), borderRadius: BorderRadius.circular(22), boxShadow: softShadow),
+      decoration: BoxDecoration(color: Tint.paper.withValues(alpha: .92), borderRadius: BorderRadius.circular(24), boxShadow: softShadow),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [

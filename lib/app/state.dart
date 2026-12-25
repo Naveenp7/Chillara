@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/capture.dart';
 import '../core/db/open.dart';
 import '../core/demo.dart';
+import '../core/frame_log.dart';
 import '../core/store.dart';
 import '../engine/day.dart';
 import '../engine/ledger.dart';
@@ -22,7 +23,7 @@ class DeviceFlags {
 class DeviceNotifier extends AsyncNotifier<DeviceFlags> {
   @override
   Future<DeviceFlags> build() async {
-    final raw = await secrets.read(key: 'device');
+    final raw = await readSecret('device');
     return DeviceFlags(raw == null ? {} : (jsonDecode(raw) as Map).cast<String, String>());
   }
 
@@ -40,10 +41,11 @@ final demoProvider = Provider<bool>((ref) => ref.watch(deviceProvider.select((d)
 
 final storeProvider = FutureProvider<Store>((ref) async {
   await ref.read(deviceProvider.future);
+  mark('flags');
   final demo = ref.watch(demoProvider);
   final store = Store(await openDb(demo: demo));
   if (demo) await fillDemo(store);
-  await store.closeCycles();
+  mark('store');
   ref.onDispose(store.db.close);
   return store;
 });

@@ -18,6 +18,7 @@ import '../lock/lock.dart';
 import 'backup_page.dart';
 import 'commitment_page.dart';
 import 'creatures_page.dart';
+import 'festivals_page.dart';
 
 class SettingsPage extends ConsumerWidget {
   const SettingsPage({super.key});
@@ -30,6 +31,7 @@ class SettingsPage extends ConsumerWidget {
     void go(Widget page) => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => page));
     return PaperPage(
       title: 'Settings',
+      trailing: Dot(Icons.info_outline_rounded, label: 'Credits', onTap: () => go(const CreditsPage())),
       children: [
         Paper(
           child: Column(
@@ -58,6 +60,11 @@ class SettingsPage extends ConsumerWidget {
                 Feel.haptics = v;
                 store.set('haptics', v);
               }),
+              Toggle('Sound', on: l.flag('sound'), onChanged: (v) {
+                Feel.sound = v;
+                Feel.play('coin');
+                store.set('sound', v);
+              }),
             ],
           ),
         ),
@@ -66,8 +73,8 @@ class SettingsPage extends ConsumerWidget {
             children: [
               Line('Backup', value: flags.values['backupFolderName'] ?? 'Off', onTap: () => go(const BackupPage())),
               Toggle('Demo mode', on: flags.on('demo'), hint: 'Made-up data, kept apart from yours', onChanged: (v) => ref.read(deviceProvider.notifier).put('demo', v ? '1' : null)),
+              Line('Festivals', onTap: () => go(const FestivalsPage())),
               Line('Gemini AI', value: ref.watch(jobsProvider) == null ? 'Off' : 'On', onTap: () => go(const KeyPage())),
-              Line('Credits', onTap: () => go(const CreditsPage())),
             ],
           ),
         ),

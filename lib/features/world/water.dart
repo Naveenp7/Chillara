@@ -61,7 +61,7 @@ class WaterShaders {
 }
 
 class WaterPainter extends CustomPainter {
-  WaterPainter({required this.shader, required this.front, required this.tilt, required this.time, required this.level, required Listenable repaint, this.night = false})
+  WaterPainter({required this.shader, required this.front, required this.tilt, required this.time, required this.level, required Listenable repaint, required this.cam, this.night = false})
     : super(repaint: repaint);
 
   final ui.FragmentShader? shader;
@@ -71,10 +71,23 @@ class WaterPainter extends CustomPainter {
 
   /// Surface height in pixels from the top.
   final double Function() level;
+  /// How far the camera has moved to the next place, 0..1.
+  final double Function() cam;
   final bool night;
 
   @override
   void paint(Canvas canvas, Size size) {
+    if (cam() <= .001) return _water(canvas, size);
+    // On the way to the Map the sea ends in a soft shore, not in a straight cut.
+    final all = Offset.zero & size;
+    canvas.saveLayer(all, Paint());
+    _water(canvas, size);
+    canvas
+      ..drawRect(all, Paint()..blendMode = BlendMode.dstIn..shader = ui.Gradient.linear(Offset(size.width * .55, 0), Offset(size.width, 0), const [Color(0xFFFFFFFF), Color(0x00FFFFFF)]))
+      ..restore();
+  }
+
+  void _water(Canvas canvas, Size size) {
     final s = shader;
     final top = night ? const Color(0xFF6FAFC4) : const Color(0xFF63D3C8);
     final deep = night ? const Color(0xFF4C7FA6) : Tint.backwater;
@@ -110,7 +123,10 @@ class WaterPainter extends CustomPainter {
 
 /// Soft rain, drawn as a few falling streaks.
 class RainPainter extends CustomPainter {
-  RainPainter(this.time, Listenable repaint) : super(repaint: repaint);
+  RainPainter(this.time, Listenable repaint, {this.passing = false}) : super(repaint: repaint);
+
+  /// A monsoon shower that comes and goes, unlike the steady rain of a tight month.
+  final bool passing;
 
   final double Function() time;
   static final _r = math.Random(3);
@@ -118,15 +134,17 @@ class RainPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    final k = passing ? math.max(0.0, math.sin(time() * 2 * math.pi / 34)) : 1.0;
+    if (k == 0) return;
     final p = Paint()
       ..strokeCap = StrokeCap.round
       ..strokeWidth = 2;
     for (final (x, y, v) in _drops) {
       final at = Offset(x * size.width, ((y + time() * .55 * v) % 1) * size.height);
-      canvas.drawLine(at, at + Offset(-2, 13 * v), p..color = Color.fromRGBO(110, 160, 200, .30 * v));
+      canvas.drawLine(at, at + Offset(-2, 13 * v), p..color = Color.fromRGBO(110, 160, 200, .30 * v * k));
     }
   }
 
   @override
-  bool shouldRepaint(RainPainter old) => false;
+  bool shouldRepaint(RainPainter old) => old.passing != passing;
 }

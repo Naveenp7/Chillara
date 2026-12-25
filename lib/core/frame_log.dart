@@ -3,6 +3,13 @@ import 'dart:ui';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
+final _began = Stopwatch()..start();
+
+/// Profile builds only: how long after main() something was ready.
+void mark(String what) {
+  if (kProfileMode) debugPrint('START $what ${_began.elapsedMilliseconds} ms');
+}
+
 /// Profile builds only: prints frame times so smoothness is measured, not guessed.
 void logFrames() {
   if (!kProfileMode) return;
