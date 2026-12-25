@@ -54,6 +54,7 @@ object Capture {
         val open = onArrived
         if (open != null) open() else if (fresh && hints.notify && entry.category == null) Ask.show(c, entry, hints)
         if (!fresh && entry.category != null) Ask.hide(c, entry.id)
+        com.naveen.chillara.outside.Widgets.refresh(c)
     }
 
     fun hour(at: Long): Int = Calendar.getInstance().apply { timeInMillis = at }.get(Calendar.HOUR_OF_DAY)

@@ -1,4 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Chillara</string>
+    <string name="tile_add">Add expense</string>
+    <string name="short_add">Add</string>
+    <string name="short_speak">Speak</string>
+    <string name="short_scan">Scan</string>
+    <string name="short_map">Map</string>
+    <string name="widget_chillu">Chillu</string>
+    <string name="widget_chillu_about">Safe to spend today</string>
+    <string name="widget_feed">Quick feed</string>
+    <string name="widget_feed_about">Four creatures, one tap</string>
+    <string name="widget_map">Mini map</string>
+    <string name="widget_map_about">Your busiest district</string>
+    <string name="widget_garage">Garage</string>
+    <string name="widget_garage_about">The part you own</string>
 </resources>

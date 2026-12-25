@@ -9,6 +9,7 @@ import '../../app/feel.dart';
 import '../../app/state.dart';
 import '../../app/tokens.dart';
 import '../../app/ui.dart';
+import '../../core/ai/guard.dart';
 import '../../core/capture.dart';
 import '../../core/money/money.dart';
 import '../../core/native.dart';
@@ -17,6 +18,8 @@ import '../../creatures/actor.dart';
 import '../../creatures/atlas.dart';
 import '../../creatures/critter.dart';
 import '../../engine/day.dart';
+import '../../engine/entry_text.dart';
+import '../../engine/episode.dart';
 import '../../engine/insights.dart';
 import '../../engine/ledger.dart';
 import '../../engine/safe.dart';
@@ -28,10 +31,14 @@ import '../ai/bill_sheet.dart';
 import '../ai/speak_sheet.dart';
 import '../capture/capture_page.dart';
 import '../../core/whereabouts.dart';
+import '../flow/episode_page.dart';
 import '../flow/flow_page.dart';
+import '../garage/garage_page.dart';
 import '../map/map_page.dart';
 import '../onboarding/onboarding.dart';
+import '../outside/publish.dart';
 import '../settings/backup_page.dart';
+import '../settings/commitment_page.dart';
 import '../settings/settings_page.dart';
 import '../timeline/edit.dart';
 import '../timeline/eggs.dart';
@@ -132,7 +139,35 @@ class ShellState extends ConsumerState<Shell> with WidgetsBindingObserver {
     final w = await Native.wish();
     if (w == null || !mounted) return;
     Navigator.popUntil(context, (r) => r.isFirst);
+    if (_adding) _sheet.currentState?.close();
+    final l = ref.read(ledgerProvider).requireValue;
     switch (w['go']) {
+      case 'add':
+        final id = int.tryParse(w['cat'] ?? '');
+        openAdd(Draft(paise: 0, categoryId: l.category(id) == null ? null : id));
+      case 'speak':
+        await speak();
+      case 'scan':
+        await scan();
+      case 'image':
+        await scan(w['path']);
+      case 'unread':
+        say(context, 'That photo would not open');
+      case 'text':
+        await takeText(w['text'] ?? '', source: 'share');
+      case 'map':
+        setState(() => _place = Place.map);
+      case 'flow':
+        setState(() => _place = Place.flow);
+      case 'garage':
+        _push(const GaragePage());
+      case 'bills':
+        _push(const CommitmentsPage());
+      case 'capture':
+        _push(const CapturePage());
+      case 'episode':
+        final now = DateTime.now(), e = episodeOf(l, episodeWeek(Day.from(now), now.hour * 60 + now.minute));
+        e == null ? setState(() => _place = Place.flow) : _push(EpisodePage(e));
       case 'tuck':
         _push(const TuckPage());
       case 'eggs':
@@ -171,7 +206,10 @@ class ShellState extends ConsumerState<Shell> with WidgetsBindingObserver {
   void _teach(Ledger l) {
     _hintTimer?.cancel();
     if (ref.read(demoProvider)) return;
-    _hintTimer = Timer(const Duration(milliseconds: 900), () => Capture.hints(captureHints(l, Day.from(DateTime.now()))).ignore());
+    _hintTimer = Timer(const Duration(milliseconds: 900), () {
+      Capture.hints(captureHints(l, Day.from(DateTime.now()))).ignore();
+      publishOutside(ref, l).ignore();
+    });
   }
 
   Future<void> _daily() async => autoBackup(ref.read(storeProvider).requireValue, ref.read(deviceProvider.notifier), await ref.read(deviceProvider.future));
@@ -181,6 +219,8 @@ class ShellState extends ConsumerState<Shell> with WidgetsBindingObserver {
     if (s != AppLifecycleState.resumed) return;
     _daily();
     _drain();
+    // Widgets may have been added, or a new day begun.
+    _teach(ref.read(ledgerProvider).requireValue);
   }
 
   @override
@@ -282,7 +322,9 @@ class ShellState extends ConsumerState<Shell> with WidgetsBindingObserver {
 
   /// One amount fills the pad; several ask for one confirmation.
   Future<void> takeText(String text, {required String source}) async {
-    final found = draftsOf(text, source);
+    // A bank message is full of other numbers; only its first amount counts.
+    final bank = looksPrivate(text) ? bankAmount(text) : null;
+    final found = bank == null ? draftsOf(text, source) : [Draft(paise: bank, source: source)];
     if (found.isEmpty) return say(context, 'No amount found');
     if (found.length == 1) {
       if (!_adding) return openAdd(found.single);
@@ -303,8 +345,8 @@ class ShellState extends ConsumerState<Shell> with WidgetsBindingObserver {
   }
 
   /// A bill fills the pad; throwing the coins is the confirmation.
-  Future<void> scan() async {
-    final b = await scanBill(context);
+  Future<void> scan([String? shared]) async {
+    final b = await scanBill(context, shared);
     if (b == null || !mounted) return;
     final now = DateTime.now(), d = b.day?.date;
     final draft = Draft(

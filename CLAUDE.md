@@ -2,7 +2,7 @@
 
 Android-only Flutter expense tracker for one user. Full specification: `docs/SPEC.md`. Re-read the relevant section before each phase. Record small decisions in `docs/DECISIONS.md`.
 
-**Current phase: 0 (look test). Do not start phase 1 until Naveen says it feels good on the phone.**
+**Current phase: 8 (Den). Naveen approved phase 0 and asked for phases 1 to 9 without stopping; phone checks come at the end.**
 
 Working rules: reply in simple English; no Anthropic or Claude co-author line in commit messages; never claim something works unless it was run; ask only about things that are costly to change or affect data or privacy; no hidden simplifications.
 

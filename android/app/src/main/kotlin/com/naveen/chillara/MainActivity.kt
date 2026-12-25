@@ -9,6 +9,9 @@ import android.os.Looper
 import android.provider.DocumentsContract
 import android.view.WindowManager
 import com.naveen.chillara.capture.Bridge
+import com.naveen.chillara.outside.Outside
+import com.naveen.chillara.outside.Reminders
+import com.naveen.chillara.outside.Widgets
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodCall
@@ -54,7 +57,41 @@ class MainActivity : FlutterFragmentActivity() {
         native?.invokeMethod("wish", null)
     }
 
-    private fun wishOf(i: Intent): Map<String, String>? = i.getStringExtra("go")?.let { mapOf("go" to it) }
+    private fun wishOf(i: Intent): Map<String, String>? {
+        if (i.action == Intent.ACTION_SEND) return sharedWith(i)
+        val go = i.getStringExtra("go") ?: return null
+        return buildMap {
+            put("go", go)
+            i.getStringExtra("cat")?.let { put("cat", it) }
+        }
+    }
+
+    /** Text or a picture from another app's Share menu. */
+    private fun sharedWith(i: Intent): Map<String, String>? {
+        if (i.type?.startsWith("image/") == true) {
+            @Suppress("DEPRECATION") val uri = i.getParcelableExtra<Uri>(Intent.EXTRA_STREAM) ?: return null
+            // Never our own files: another app must not point us at them.
+            if (uri.scheme != "content" || uri.authority.orEmpty().startsWith(packageName)) return null
+            work.execute {
+                try {
+                    val to = java.io.File.createTempFile("shared", ".img", cacheDir)
+                    contentResolver.openInputStream(uri)!!.use { from -> to.outputStream().use { from.copyTo(it) } }
+                    main.post {
+                        wish = mapOf("go" to "image", "path" to to.path)
+                        native?.invokeMethod("wish", null)
+                    }
+                } catch (e: Exception) {
+                    main.post {
+                        wish = mapOf("go" to "unread")
+                        native?.invokeMethod("wish", null)
+                    }
+                }
+            }
+            return null
+        }
+        val text = i.getStringExtra(Intent.EXTRA_TEXT)?.take(2000) ?: return null
+        return mapOf("go" to "text", "text" to text)
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -108,6 +145,13 @@ class MainActivity : FlutterFragmentActivity() {
             }
             "loudness" -> background(result) { recorder.loudness() }
             "recorded" -> background(result) { recorder.stop() }
+            "widgetsShown" -> background(result) { Widgets.shown(this).toList() }
+            "pinWidget" -> result.success(Widgets.pin(this, call.arguments as String))
+            "publish" -> background(result) {
+                Outside.save(this, call.argument("json")!!, call.argument<Map<String, ByteArray>>("pictures")!!)
+                Reminders.arm(this)
+                Widgets.refresh(this)
+            }
             "pickFolder" -> ask(result, FOLDER, Intent(Intent.ACTION_OPEN_DOCUMENT_TREE))
             "pickFile" -> ask(result, OPEN, Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"))
             "saveAs" -> {

@@ -13,10 +13,13 @@ import '../../engine/bill_text.dart';
 import '../../engine/entry_text.dart';
 
 /// A bill photo becomes an amount, shop and date. Null when nothing was chosen.
-Future<Bill?> scanBill(BuildContext context) => showPaper<Bill>(context, (_) => const BillSheet());
+/// [shared] is a picture another app sent.
+Future<Bill?> scanBill(BuildContext context, [String? shared]) => showPaper<Bill>(context, (_) => BillSheet(shared: shared));
 
 class BillSheet extends ConsumerStatefulWidget {
-  const BillSheet({super.key});
+  const BillSheet({super.key, this.shared});
+
+  final String? shared;
 
   @override
   ConsumerState<BillSheet> createState() => _BillSheetState();
@@ -24,6 +27,12 @@ class BillSheet extends ConsumerStatefulWidget {
 
 class _BillSheetState extends ConsumerState<BillSheet> {
   Uint8List? _photo;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.shared case final path?) WidgetsBinding.instance.addPostFrameCallback((_) => _use(path));
+  }
 
   Future<void> _pick(ImageSource from) async {
     final XFile? x;
@@ -33,10 +42,13 @@ class _BillSheetState extends ConsumerState<BillSheet> {
       if (mounted) say(context, 'The camera did not open');
       return;
     }
-    if (x == null || !mounted) return;
+    if (x != null && mounted) await _use(x.path);
+  }
+
+  Future<void> _use(String picked) async {
     final ({String path, Uint8List jpeg}) p;
     try {
-      p = await Native.cleanPhoto(x.path);
+      p = await Native.cleanPhoto(picked);
     } on PlatformException {
       if (mounted) say(context, 'That picture could not be read');
       return;

@@ -40,6 +40,15 @@ abstract final class Native {
   /// Stops the microphone. The recording exists only in this reply.
   static Future<Uint8List?> recorded() => _c.invokeMethod<Uint8List>('recorded');
 
+  /// Kinds of widget now on the home screen.
+  static Future<Set<String>> widgetsShown() async => {...?await _c.invokeListMethod<String>('widgetsShown')};
+
+  /// Asks the home screen to place a widget. False when it cannot.
+  static Future<bool> pinWidget(String kind) async => await _c.invokeMethod<bool>('pinWidget', kind) ?? false;
+
+  /// Facts and pictures for widgets, and the reminders to come.
+  static Future<void> publish(String json, Map<String, Uint8List> pictures) => _c.invokeMethod<void>('publish', {'json': json, 'pictures': pictures});
+
   static Future<bool> saveAs(String name, String mime, Uint8List bytes) async =>
       await _c.invokeMethod<bool>('saveAs', {'name': name, 'mime': mime, 'bytes': bytes}) ?? false;
 

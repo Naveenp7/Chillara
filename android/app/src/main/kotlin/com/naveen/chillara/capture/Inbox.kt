@@ -74,6 +74,7 @@ class Hints(private val o: JSONObject) {
     data class Shop(val name: String, val aliases: List<String>, val category: Int?, val confirmations: Int)
 
     val on = o.optBoolean("on")
+    val since = o.optLong("since")
     val smsOn = o.optBoolean("sms")
     val hideAmounts = o.optBoolean("hideAmounts", true)
     val notify = o.optBoolean("notify", true)

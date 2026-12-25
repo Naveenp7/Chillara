@@ -96,6 +96,7 @@ abstract final class Capture {
 /// What Kotlin must know to answer while Flutter sleeps.
 String captureHints(Ledger l, Day today) => jsonEncode({
   'on': l.flag('capture'),
+  'since': l.intSetting('captureSince', 0),
   'sms': l.flag('captureSms'),
   'hideAmounts': l.flag('hideAmounts', true),
   'notify': l.flag('captureNotify', true),

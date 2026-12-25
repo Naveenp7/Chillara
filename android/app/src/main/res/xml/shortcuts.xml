@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="add"
+        android:enabled="true"
+        android:icon="@drawable/short_add"
+        android:shortcutShortLabel="@string/short_add">
+        <intent
+            android:action="com.naveen.chillara.add"
+            android:targetPackage="com.naveen.chillara"
+            android:targetClass="com.naveen.chillara.MainActivity">
+            <extra android:name="go" android:value="add"/>
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="speak"
+        android:enabled="true"
+        android:icon="@drawable/short_speak"
+        android:shortcutShortLabel="@string/short_speak">
+        <intent
+            android:action="com.naveen.chillara.speak"
+            android:targetPackage="com.naveen.chillara"
+            android:targetClass="com.naveen.chillara.MainActivity">
+            <extra android:name="go" android:value="speak"/>
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="scan"
+        android:enabled="true"
+        android:icon="@drawable/short_scan"
+        android:shortcutShortLabel="@string/short_scan">
+        <intent
+            android:action="com.naveen.chillara.scan"
+            android:targetPackage="com.naveen.chillara"
+            android:targetClass="com.naveen.chillara.MainActivity">
+            <extra android:name="go" android:value="scan"/>
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="map"
+        android:enabled="true"
+        android:icon="@drawable/short_map"
+        android:shortcutShortLabel="@string/short_map">
+        <intent
+            android:action="com.naveen.chillara.map"
+            android:targetPackage="com.naveen.chillara"
+            android:targetClass="com.naveen.chillara.MainActivity">
+            <extra android:name="go" android:value="map"/>
+        </intent>
+    </shortcut>
+</shortcuts>

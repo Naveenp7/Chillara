@@ -54,6 +54,15 @@ int? categoryFromWords(String text) {
   return best;
 }
 
+/// The first amount with a currency sign in a pasted bank message.
+int? bankAmount(String text) {
+  final m = RegExp(r'(?:₹|\brs\.?|\binr)\s*(\d[\d,]*)(?:\.(\d{1,2}))?', caseSensitive: false).firstMatch(text);
+  final whole = m?[1]!.replaceAll(',', '');
+  if (whole == null || whole.length > 7) return null;
+  final p = int.parse(whole) * 100 + int.parse((m![2] ?? '').padRight(2, '0'));
+  return p > 0 ? p : null;
+}
+
 List<TextEntry> parseEntries(String input) {
   var text = input.replaceAll(RegExp(r'(?<=\d),(?=\d{2,3}\b)'), '');
   _numbers.forEach((w, n) {

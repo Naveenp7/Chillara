@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Found by name while drawing the Chillu widget. -->
+<resources xmlns:tools="http://schemas.android.com/tools" tools:keep="@drawable/scene_*"/>

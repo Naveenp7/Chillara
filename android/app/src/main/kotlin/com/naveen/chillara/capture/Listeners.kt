@@ -25,10 +25,12 @@ class PaymentListener : NotificationListenerService() {
 
     override fun onListenerConnected() {
         Inbox.prefs(this).edit().putBoolean("connected", true).apply()
+        com.naveen.chillara.outside.Widgets.soon(applicationContext)
     }
 
     override fun onListenerDisconnected() {
         Inbox.prefs(this).edit().putBoolean("connected", false).apply()
+        com.naveen.chillara.outside.Widgets.soon(applicationContext)
         requestRebind(ComponentName(this, PaymentListener::class.java))
     }
 }

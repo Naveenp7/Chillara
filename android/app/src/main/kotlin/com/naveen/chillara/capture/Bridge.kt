@@ -41,7 +41,10 @@ class Bridge(private val activity: Activity, messenger: BinaryMessenger) {
         when (call.method) {
             "status" -> result.success(status())
             "sources" -> result.success(sources())
-            "hints" -> background(result) { Inbox.setHints(activity, call.arguments as String) }
+            "hints" -> background(result) {
+                Inbox.setHints(activity, call.arguments as String)
+                com.naveen.chillara.outside.Widgets.refresh(activity)
+            }
             "waiting" -> background(result) { Inbox.use(activity) { p -> JSONArray(p.waiting().map(Entry::toJson)).toString() } }
             "took" -> background(result) {
                 @Suppress("UNCHECKED_CAST") val ids = (call.arguments as List<String>).toSet()

@@ -405,7 +405,9 @@ class AddOverlayState extends State<AddOverlay> with SingleTickerProviderStateMi
 
   Widget _creature(int i) {
     final who = _who[i];
-    final chosen = _fed == null || _fed == i;
+    // A creature chosen outside, on the widget for example, stands out.
+    final focus = _fed == null && _who.any((c) => c.categoryId == widget.focus) ? widget.focus : null;
+    final chosen = focus != null ? who.categoryId == focus : _fed == null || _fed == i;
     final top = lerp(_l.sheet.top + 20, _l.creatureTop, _rise[i].x);
     return Positioned(
       left: _l.creatureX(i) - _l.box / 2,
@@ -414,6 +416,7 @@ class AddOverlayState extends State<AddOverlay> with SingleTickerProviderStateMi
       height: _l.box,
       child: Semantics(
         button: true,
+        selected: focus != null && chosen,
         label: '${who.label}, ${who.name}',
         excludeSemantics: true,
         onTap: () => _feed(i, Offset.zero),
@@ -426,7 +429,11 @@ class AddOverlayState extends State<AddOverlay> with SingleTickerProviderStateMi
           child: AnimatedOpacity(
             opacity: chosen ? 1 : .45,
             duration: const Duration(milliseconds: 200),
-            child: CreatureView(_actors[i], size: _l.box, shadow: who.color, tint: who.tint),
+            child: Transform.scale(
+              scale: focus == null ? 1 : (chosen ? 1.1 : .9),
+              alignment: Alignment.bottomCenter,
+              child: CreatureView(_actors[i], size: _l.box, shadow: who.color, tint: who.tint),
+            ),
           ),
         ),
       ),
