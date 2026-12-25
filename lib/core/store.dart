@@ -485,6 +485,12 @@ class Store {
     mode: InsertMode.insertOrIgnore,
   );
 
+  /// One answered quiz question. A small reward for playing, right or wrong.
+  Future<void> answered(String questionKey, bool correct) => db.transaction(() async {
+    await db.into(db.quizHistory).insert(QuizHistoryCompanion.insert(questionKey: questionKey, day: today, correct: correct));
+    await xp('quiz:$today', null, 3);
+  });
+
   Future<void> tuckIn() => db.transaction(() async {
     await db.into(db.reviews).insert(ReviewsCompanion.insert(day: Value(today)), mode: InsertMode.insertOrIgnore);
     await xp('tuck:$today', null, 2);

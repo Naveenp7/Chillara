@@ -1,4 +1,5 @@
 import '../core/db/db.dart';
+import '../core/db/seed.dart';
 import '../core/money/money.dart';
 import 'day.dart';
 import 'facts.dart';
@@ -52,7 +53,7 @@ bool questDone(Ledger l, String code, Day monday) {
 Episode? episodeOf(Ledger l, Day monday) {
   final txs = l.between(monday, monday.plus(6)).where((t) => t.effect != 0).toList();
   if (txs.length < 3) return null;
-  final everyday = [for (final t in txs) if (t.commitmentId == null) t];
+  final everyday = [for (final t in txs) if (t.commitmentId == null && t.categoryId != Cat.savings) t];
   final top = [
     for (final e in l.byCategory(everyday).entries)
       if (l.category(e.key) case final c? when e.value > 0) (category: c, paise: e.value),

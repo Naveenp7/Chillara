@@ -31,6 +31,7 @@ import '../ai/bill_sheet.dart';
 import '../ai/speak_sheet.dart';
 import '../capture/capture_page.dart';
 import '../../core/whereabouts.dart';
+import '../den/den_scene.dart';
 import '../flow/episode_page.dart';
 import '../flow/flow_page.dart';
 import '../garage/garage_page.dart';
@@ -429,7 +430,7 @@ class ShellState extends ConsumerState<Shell> with WidgetsBindingObserver {
     ),
     Place.map => MapScene(size: size, clock: clock),
     Place.flow => FlowScene(size: size, clock: clock),
-    _ => const SizedBox.shrink(),
+    Place.den => DenScene(size: size),
   };
 
   @override

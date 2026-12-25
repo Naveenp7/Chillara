@@ -52,6 +52,18 @@ abstract final class Native {
   static Future<bool> saveAs(String name, String mime, Uint8List bytes) async =>
       await _c.invokeMethod<bool>('saveAs', {'name': name, 'mime': mime, 'bytes': bytes}) ?? false;
 
+  /// Keeps the middle of both screen edges for a game, so a stroke from there
+  /// is not "Back". Android allows no more than that.
+  static Future<void> playing(bool on) => _c.invokeMethod<void>('playing', on).catchError((_) {}, test: (e) => e is MissingPluginException);
+
+  /// Puts a finished picture in the phone's gallery.
+  static Future<void> savePicture(String name, Uint8List png) => _c.invokeMethod<void>('savePicture', {'name': name, 'png': png});
+
+  /// A video is made frame by frame, then lands in the gallery.
+  static Future<void> filmStart(int width, int height, int fps) => _c.invokeMethod<void>('filmStart', {'width': width, 'height': height, 'fps': fps});
+  static Future<void> filmFrame(Uint8List rgba) => _c.invokeMethod<void>('filmFrame', rgba);
+  static Future<void> filmEnd(String name, {required bool keep}) => _c.invokeMethod<void>('filmEnd', {'name': name, 'keep': keep});
+
   static Future<void> backupTo(String folder, String name, Uint8List bytes, {int keep = 7}) =>
       _c.invokeMethod<int>('backupTo', {'folder': folder, 'name': name, 'bytes': bytes, 'keep': keep});
 }

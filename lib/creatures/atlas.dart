@@ -11,7 +11,8 @@ class ClipInfo {
       cols = j['cols'] as int,
       rect = _rect(j['rect'] as List),
       cell = Size((j['cell'][0] as num).toDouble(), (j['cell'][1] as num).toDouble()),
-      height = [for (final h in (j['height'] as List? ?? const [])) (h as num).toDouble()];
+      height = [for (final h in (j['height'] as List? ?? const [])) (h as num).toDouble()],
+      sway = [for (final s in (j['sway'] as List? ?? const [])) Offset((s[0] as num).toDouble(), (s[1] as num).toDouble())];
 
   final String file;
   final int count;
@@ -23,6 +24,9 @@ class ClipInfo {
 
   /// How far off the ground the character is, per frame.
   final List<double> height;
+
+  /// How far the body has moved from its first pose, so a hat can follow.
+  final List<Offset> sway;
 
   static Rect _rect(List r) => Rect.fromLTWH(
     (r[0] as num).toDouble(),

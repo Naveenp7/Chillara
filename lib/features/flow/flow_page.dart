@@ -15,8 +15,12 @@ import '../../engine/cycle.dart';
 import '../../engine/episode.dart';
 import '../../engine/flow.dart';
 import '../../engine/insights.dart';
+import '../../engine/keepsakes.dart';
 import '../../engine/ledger.dart';
 import '../garage/garage_page.dart';
+import '../map/map_page.dart' show geoProvider;
+import '../movie/film.dart' show ReelIcon;
+import '../movie/movie_page.dart';
 import '../shell/nav_bar.dart' show NavBar;
 import '../timeline/edit.dart';
 import '../world/stage.dart';
@@ -109,6 +113,7 @@ class _FlowSceneState extends ConsumerState<FlowScene> {
     final now = DateTime.now();
     final week = episodeWeek(ref.watch(todayProvider), now.hour * 60 + now.minute);
     final episode = episodeOf(l, week);
+    final movie = movieOf(l, previousCycle(l.cycle(ref.watch(todayProvider)), l.payday), ref.watch(geoProvider).value);
 
     final bottom = pad.bottom + 14 + NavBar.height + 34;
     final top = pad.top + 134;
@@ -171,6 +176,8 @@ class _FlowSceneState extends ConsumerState<FlowScene> {
               children: [
                 _Door('Garage', const SpriteFrame('scooter', frame: 10, width: 74), () => _push(const GaragePage())),
                 _Door('Patterns', const CustomPaint(size: Size(56, 44), painter: PebbleIcon()), () => _push(const ChartsPage())),
+                if (movie != null)
+                  _Door('Movie', const CustomPaint(size: Size(52, 46), painter: ReelIcon()), () => _push(MoviePage(movie)), fresh: l.settings['film:${movie.cycle.start}'] == null),
                 if (episode != null)
                   _Door('Episode', const Face(Critter.income, size: 52), () => _push(EpisodePage(episode)), fresh: l.settings['seen:$week'] == null),
               ],

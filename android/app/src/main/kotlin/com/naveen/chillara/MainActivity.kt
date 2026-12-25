@@ -31,6 +31,7 @@ class MainActivity : FlutterFragmentActivity() {
 
     /** What a notification, widget, shortcut or share asked for, until Flutter reads it. */
     private var wish: Map<String, String>? = null
+    private var film: Film? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // After a rotation or a restart from recents the old wish must not repeat.
@@ -158,6 +159,24 @@ class MainActivity : FlutterFragmentActivity() {
                 toSave = call.argument("bytes")
                 ask(result, SAVE, Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                     .setType(call.argument("mime")).putExtra(Intent.EXTRA_TITLE, call.argument<String>("name")))
+            }
+            "playing" -> {
+                val v = window.decorView
+                // Android gives an app at most 200 dp of each edge.
+                val half = (100 * resources.displayMetrics.density).toInt()
+                v.systemGestureExclusionRects = if (call.arguments == true) listOf(android.graphics.Rect(0, v.height / 2 - half, v.width, v.height / 2 + half)) else emptyList()
+                result.success(null)
+            }
+            "savePicture" -> background(result) { Gallery.picture(this, call.argument("name")!!, call.argument("png")!!) }
+            "filmStart" -> background(result) {
+                film?.close()
+                film = Film(this, call.argument("width")!!, call.argument("height")!!, call.argument("fps")!!)
+            }
+            "filmFrame" -> background(result) { film!!.frame(call.arguments as ByteArray) }
+            "filmEnd" -> background(result) {
+                val f = film
+                film = null
+                if (call.argument<Boolean>("keep") == true) f!!.save(call.argument("name")!!) else f?.close()
             }
             "backupTo" -> background(result) {
                 Backups.write(this, Uri.parse(call.argument("folder")), call.argument("name")!!, call.argument("bytes")!!, call.argument("keep")!!)

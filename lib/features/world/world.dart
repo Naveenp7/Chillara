@@ -11,6 +11,7 @@ import '../../app/ui.dart';
 import '../../core/db/db.dart';
 import '../../core/db/seed.dart';
 import '../../core/money/money.dart';
+import '../../core/treats.dart';
 import '../../creatures/actor.dart';
 import '../../creatures/atlas.dart';
 import '../../creatures/creature_view.dart';
@@ -342,6 +343,7 @@ class _WorldSceneState extends ConsumerState<WorldScene> {
     final mood = c.id == Cat.savings ? Mood.happy : moodOf(spent, c.planPaise);
     final stage = stageOf(xpOf(l, c.id));
     actor
+      ..hat = hatOf(l, c.creatureId)
       ..girth = switch (mood) {
         Mood.sleepy => .20,
         Mood.full => .09,

@@ -26,3 +26,13 @@
 - **"Tomorrow" is worked out when shown**, because a message held overnight would otherwise be wrong.
 - **A pasted or shared bank message** gives only its first amount, and is never sent to AI.
 - **ML Kit classes are kept in the release build.** Without that rule, bill reading failed in release and worked in debug.
+
+## Phase 8
+
+- **Quiz:** three questions a day, worked out from real payments of the last 7 to 30 finished days. EMIs and money put into savings are left out. A tie is never asked. The same question rests 14 days. Wrong choices are always real names or real amounts from the same month. A test recalculates every answer from raw database rows.
+- **Streak:** counts nights tucked in. It pauses and never resets.
+- **Creature Merge** uses `forge2d` directly inside Flame. The bridge package `flame_forge2d` was not needed. Creatures fed in the last 7 days take the four smallest sizes, because those are the ones you see most.
+- **Bill Slash:** bills carry no amounts. A savings coin costs 2 points, never below 0. Android gives an app only 200 dp of each screen edge, so Back pauses the round instead of leaving it.
+- **Game rewards:** one cosmetic item a week per game for finishing a round, whatever the score.
+- **Monthly Movie:** about the last finished cycle. Money put into savings is shown on its own line, not as spending. The same painter draws the screen and the saved file. The video is 720x1280 at 24 fps, made by the phone's own H.264 encoder and saved to Movies/Chillara. No permission is needed. It has no sound.
+- **Weekly Episode** now also leaves savings out of the biggest bite.

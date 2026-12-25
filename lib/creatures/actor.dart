@@ -16,6 +16,9 @@ class Actor extends ChangeNotifier {
 
   /// Rounder when over plan. 0 is the modelled shape.
   double girth = 0;
+
+  /// Sprite name of the hat worn, or null.
+  String? hat;
   double _paused = 0;
 
   String clip;

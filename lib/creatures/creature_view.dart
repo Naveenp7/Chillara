@@ -7,6 +7,7 @@ import 'package:flutter/widgets.dart';
 import '../app/motion.dart';
 import 'actor.dart';
 import 'atlas.dart';
+import 'hats.dart';
 
 /// Draws an [Actor] in a square box of [size].
 class CreatureView extends StatefulWidget {
@@ -96,6 +97,7 @@ class _CreaturePainter extends CustomPainter {
     }
     paintFrame(canvas, size, clip, actor.frame, last == null ? 1 : actor.blend, tint: tint);
     if (actor.blend >= 1 && actor.between > .02) paintFrame(canvas, size, clip, (actor.frame + 1) % clip.count, actor.between, tint: tint);
+    if (actor.hat case final hat?) paintHat(canvas, size, actor.sprite, hat, actor.frame < clip.sway.length ? clip.sway[actor.frame] : Offset.zero);
     canvas.restore();
   }
 
@@ -121,6 +123,18 @@ void paintContact(Canvas canvas, Offset at, double halfWidth, Color color, doubl
         dark.withValues(alpha: 0),
       ], const [0, .55, 1]),
   );
+  canvas.restore();
+}
+
+void paintHat(Canvas canvas, Size size, String sprite, String hat, [Offset sway = Offset.zero]) {
+  final head = heads[sprite], clip = AtlasStore.instance.sprites[hat]?.clips['loop'];
+  if (head == null || clip == null) return;
+  final (x, y, w) = head;
+  final r = clip.rect, k = w / r.width * size.width;
+  canvas
+    ..save()
+    ..translate((x + sway.dx) * size.width - r.center.dx * k, (y + sway.dy) * size.height - r.bottom * k);
+  paintFrame(canvas, Size.square(k), clip, 0, 1);
   canvas.restore();
 }
 

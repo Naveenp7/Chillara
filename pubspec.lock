@@ -305,14 +305,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.38.2"
-  flame_forge2d:
-    dependency: "direct main"
-    description:
-      name: flame_forge2d
-      sha256: aaddb5d1a36855e5791361bc8916fc89be45ae19e4605c84f15929443d0a938d
-      url: "https://pub.dev"
-    source: hosted
-    version: "0.20.0"
   flutter:
     dependency: "direct main"
     description: flutter
@@ -406,7 +398,7 @@ packages:
     source: sdk
     version: "0.0.0"
   forge2d:
-    dependency: transitive
+    dependency: "direct main"
     description:
       name: forge2d
       sha256: "373e51fe0d781304604045626be8c0849630189315f930b3c788bfaf6acc24a3"
