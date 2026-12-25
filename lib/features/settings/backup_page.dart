@@ -33,6 +33,35 @@ Future<void> autoBackup(Store store, DeviceNotifier device, DeviceFlags flags) a
   }
 }
 
+/// Runs a file job and puts what went wrong into words.
+Future<String?> fileJob(Future<String?> Function() job) async {
+  try {
+    return await job();
+  } on WrongPassword {
+    return 'Wrong password';
+  } on BadBackup {
+    return 'Not a Chillara backup';
+  } on Exception {
+    return 'That did not work';
+  }
+}
+
+/// On a new phone there is nothing to replace, so nothing to confirm.
+Future<void> restoreFirst(BuildContext context, Store store, ValueChanged<bool> busy) async {
+  final file = await Native.pickFile();
+  if (file == null || !context.mounted) return;
+  final pass = await showPaper<String>(context, (_) => const _AskPassword());
+  if (pass == null || !context.mounted) return;
+  busy(true);
+  final word = await fileJob(() async {
+    await restoreBackup(store.db, file, pass);
+    return null;
+  });
+  if (!context.mounted) return;
+  busy(false);
+  if (word != null) say(context, word);
+}
+
 class BackupPage extends ConsumerStatefulWidget {
   const BackupPage({super.key});
 
@@ -45,16 +74,7 @@ class _BackupPageState extends ConsumerState<BackupPage> {
 
   Future<void> _run(Future<String?> Function() job) async {
     setState(() => _busy = true);
-    String? word;
-    try {
-      word = await job();
-    } on WrongPassword {
-      word = 'Wrong password';
-    } on BadBackup {
-      word = 'Not a Chillara backup';
-    } on Exception {
-      word = 'That did not work';
-    }
+    final word = await fileJob(job);
     if (!mounted) return;
     setState(() => _busy = false);
     if (word != null) say(context, word);

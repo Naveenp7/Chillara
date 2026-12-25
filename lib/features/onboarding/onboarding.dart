@@ -19,6 +19,7 @@ import '../../engine/cycle.dart';
 import '../../engine/emi.dart';
 import '../../engine/safe.dart';
 import '../capture/access_helper.dart';
+import '../settings/backup_page.dart' show restoreFirst;
 import '../world/stage.dart';
 import 'objects.dart';
 
@@ -46,6 +47,7 @@ class _OnboardingState extends ConsumerState<Onboarding> with SingleTickerProvid
   final _picks = <int, int>{};
   final _dream = TextEditingController(), _cost = TextEditingController();
   int _minute = 21 * 60;
+  bool _opening = false;
   bool _hatched = false, _busy = false;
   String? _error;
 
@@ -241,7 +243,16 @@ class _OnboardingState extends ConsumerState<Onboarding> with SingleTickerProvid
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       if (_step != _Step.hatch || _hatched) ToyButton(yes, onTap: _done),
-                      if (canSkip) SoftButton('Later', color: Tint.ink, onTap: _next) else if (!typing) const SizedBox(height: 14),
+                      if (canSkip)
+                        SoftButton('Later', color: Tint.ink, onTap: _next)
+                      else if (!typing && _step == _Step.name)
+                        SoftButton(
+                          _opening ? 'Opening…' : 'I have a backup',
+                          color: Tint.ink,
+                          onTap: _opening ? () {} : () => restoreFirst(context, ref.store, (v) => setState(() => _opening = v)),
+                        )
+                      else if (!typing)
+                        const SizedBox(height: 14),
                     ],
                   ),
                 ),

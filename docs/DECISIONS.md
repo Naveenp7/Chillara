@@ -17,6 +17,46 @@
 - **Coins are thrown, not dropped on.** A flick picks the creature closest to its direction. A slow drag picks the creature under the finger. Anything else springs back and logs nothing.
 - **The expense counts when the coins leave the hand**, so closing the sheet early never loses it.
 
+## Phase 1
+
+- **Encrypted database:** Drift with SQLite3MultipleCiphers. The key is random, made on the phone and kept in Android's secure storage.
+- **One way in:** screens never write to the database directly. Everything goes through `Store`, and all totals come from one in-memory `Ledger` read from the database. So one edit updates every screen.
+- **Permanent signing key** lives outside the repo in `C:\Users\navee\chillara-signing`. All build types use it, so any build updates any other without losing data.
+- **Plain method channels instead of Pigeon.** There are few native calls, and generated code added more than it saved.
+- **Android 11 is the oldest supported version** (minSdk 30).
+- **Backup:** one encrypted file, password turned into a key with 210,000 rounds of PBKDF2. The Gemini key is never in it. Without the password nobody can open it.
+
+## Phase 2
+
+- **Capture runs in Kotlin** without starting Flutter. It keeps only recognised payments; everything else is dropped at once.
+- **SMS from ordinary phone numbers are ignored**, because banks use sender names. This stops simple fake messages.
+- **The same payment** is matched by reference number first, then by amount, direction and time.
+- **The parser samples are made up.** They must be replaced with real masked ones from "Improve parser".
+
+## Phase 3
+
+- **Moods** come from spending against the plan: under half playful, under 85% happy, up to the plan full, above it sleepy. Never sad or hurt.
+- **Growth** comes from logging only and never from the amount.
+- **The daily egg** depends on the date, not on chance, and never costs anything.
+- **Blender renders one low-priority job at a time**, because this laptop has no separate graphics card.
+
+## Phase 4
+
+- **Map outlines** come from DataMeet, simplified (see `assets/CREDITS.md`). No online map tiles, so no place is ever sent anywhere.
+- **Three places off the map:** Cloud City (online), EMI Road and "No place yet". With the map they always add up to the timeline total.
+
+## Phase 5
+
+- **River:** all streams use one scale, so widths can be compared. Spending with no known income behind it is shown as its own source, never hidden.
+- **EMI:** interest is rounded to the paisa each month and the last instalment takes the remainder.
+
+## Phase 6
+
+- **Gemini is called over plain HTTPS** (`generateContent`) with the key in a header, never in the address.
+- **AI may only suggest.** A bill total is filled in only when the phone's own text reading found the same figure. Any number in an answer must exist in the data it was given, or the answer is replaced by the offline one.
+- **Without a key,** speech uses the phone's own recogniser and bills are read on the phone.
+- **ML Kit's usage reporting is removed** from the app.
+
 ## Phase 7
 
 - **Widgets are plain Android widgets (RemoteViews), not Jetpack Glance with home_widget as the spec says.** Each one is a picture with the words painted on in the app's fonts, plus a spoken description. Reason: no extra Compose code in the app, and widget facts stay encrypted instead of in open preferences. `home_widget`, `flutter_local_notifications`, `flutter_timezone` and `timezone` were removed.
@@ -36,3 +76,13 @@
 - **Game rewards:** one cosmetic item a week per game for finishing a round, whatever the score.
 - **Monthly Movie:** about the last finished cycle. Money put into savings is shown on its own line, not as spending. The same painter draws the screen and the saved file. The video is 720x1280 at 24 fps, made by the phone's own H.264 encoder and saved to Movies/Chillara. No permission is needed. It has no sound.
 - **Weekly Episode** now also leaves savings out of the biggest bite.
+
+## Phase 9
+
+- **Festivals:** Vishu and Thiruvonam 2027 are filled in from published calendars. The two Eids depend on the moon, so they have no date until one is set in Settings. Every date can be changed.
+- **Monsoon** (June to September) brings short showers to the World, not constant rain.
+- **Sounds** are calculated by a script, so there is no licence question. Off until enabled, and silent whenever the phone is.
+- **Still art is kept as one picture.** The river and the resting map were repainting blurs 60 times a second. The map mist now drifts only while the map moves.
+- **Location uses Android's own service.** Google's one put a dialog over the app while saving an expense.
+- **"I have a backup"** is on the first onboarding page, so a new phone needs no setup before restoring.
+- **Touch targets and labels** are checked by a test on every main screen.
