@@ -83,7 +83,7 @@ It is off until you turn it on. Everything else works without it.
 | | |
 |---|---|
 | **Where data lives** | In an encrypted database on your phone. There is no Chillara server. |
-| **Internet** | Used only for Google's Gemini, and only after you add your own key. |
+| **Internet** | Chillara itself goes online only for Google's Gemini, and only after you add your own key. Without a key, voice entry uses your phone's own speech service, which may go online. |
 | **What Gemini can see** | The question or bill you give it and the few totals needed. Never raw bank messages, account digits or UPI IDs. |
 | **Moving money** | It can't. It never asks for a UPI PIN, card number, OTP or bank login. |
 | **Bank messages** | Read on the phone. Anything that isn't a payment is dropped at once and never stored. |
@@ -142,7 +142,7 @@ bash tools/kotlin_tests.sh
 ## Good to know
 
 - This is an early version, made for one person in Kerala and shared because it is fun. The map knows India's states and Kerala's districts.
-- Bank patterns were tested with made-up messages. If yours isn't recognised, **Settings → Improve parser** hides your details and gives you a sample to share.
+- Bank patterns were tested with made-up messages. If yours isn't recognised, **Settings → UPI capture → Improve parser** hides your details and gives you a sample to share.
 - Keep a backup. Without your password nobody can open it, and that includes me.
 
 ## Credits
